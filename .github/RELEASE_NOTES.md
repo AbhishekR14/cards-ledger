@@ -1,11 +1,10 @@
-### What's new in 1.0.1
+### What's new in 1.1.0
 
-- **HDFC alerts are captured**, including the `x1234` and `Card 1234` card number formats and
-  year-first dates.
-- **Fluid navigation:** tabs follow your finger as you swipe, and periods, filters and dialogs
-  animate smoothly.
-- The home screen opens instantly, scrollbars are gone, and the HSBC rules section shows only on
-  HSBC Live+ cards.
+- **Recent:** a new pill on the home screen opens every card's transactions in one timeline,
+  grouped by day, with Needs review and Credits filters. Tap a row to edit it on its card.
+- **Even tiles:** every card tile is the same size and grows when a card has more to show, so cap
+  totals and the review dot are never cut off.
+- Smaller and simpler: the unused notification capture code is gone. SMS capture works as before.
 
 ---
 
