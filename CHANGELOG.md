@@ -5,6 +5,18 @@ All notable changes to Cards Ledger are recorded here. The project follows
 
 ## Unreleased
 
+### Added
+
+- **Recent**: a pill on the home screen that opens every card's transactions in one timeline,
+  grouped by day, with Needs review and Credits filters. Tapping a row opens that transaction's
+  editor on its card.
+
+### Changed
+
+- Home tiles grow when a card has more to show, and every tile on the grid keeps the same size.
+  Names and figures stay on one line, so a capped card's "of ₹1,200.00" and the review dot are no
+  longer cut off.
+
 ### Removed
 
 - The notification capture build, which was never published. The app still captures alerts from

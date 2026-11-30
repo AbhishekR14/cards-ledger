@@ -6,6 +6,7 @@
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
     <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:parentActivityName=".HomeActivity" />
+    <activity android:name=".RecentActivity" android:exported="false" android:parentActivityName=".HomeActivity" />
     <receiver android:name=".SmsReceiver" android:permission="android.permission.BROADCAST_SMS" android:exported="true">
       <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED"/></intent-filter>
     </receiver>

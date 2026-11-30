@@ -32,6 +32,9 @@ public class MainActivity extends Activity {
  // P and store belong to one card; g holds the device-wide capture and theme state.
  SharedPreferences g; CardBook.Card card; RewardPlan plan; int cardId; boolean device,registered;
  public static final String EXTRA_DEVICE="in.local.cards.DEVICE",EXTRA_RESTORE="in.local.cards.RESTORE",EXTRA_SETTINGS="in.local.cards.SETTINGS";
+ /** A transaction id: the screen opens on Activity, in that row's period, with its editor showing. */
+ public static final String EXTRA_TX="in.local.cards.TX";
+ long openTx;
  ScrollView scroll;
  Bundle scrollPositions=new Bundle();
  String renderedPage;
@@ -51,7 +54,10 @@ public class MainActivity extends Activity {
   else{cardId=card.id;p=Cards.prefs(this,cardId);plan=Cards.plan(this,cardId);if(getIntent().getBooleanExtra(EXTRA_SETTINGS,false))tab="Settings";}
   CaptureStore.prepareEdition(this);darkMode=Palette.dark(this,g.getString("theme","system"));setTheme(darkMode?R.style.AppTheme_Dark:R.style.AppTheme_Light);super.onCreate(b);applyPalette();if(!device)store=new Store(this,card.database());getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);if(b!=null){pendingSmsEnable=b.getBoolean("pendingSmsEnable",false);tab=b.getString("tab","Overview");anchor=LocalDate.parse(b.getString("anchor",anchor.toString()));reviewOnly=b.getBoolean("reviewOnly",false);Bundle saved=b.getBundle("scrollPositions");if(saved!=null)scrollPositions=saved;}
   // The card grid can send a new card straight into Restore backup.
-  if(!device&&b==null&&getIntent().getBooleanExtra(EXTRA_RESTORE,false)){tab="Settings";draw();restore();}}
+  if(!device&&b==null&&getIntent().getBooleanExtra(EXTRA_RESTORE,false)){tab="Settings";draw();restore();}
+  // The Recent screen opens one transaction: show its period's Activity, then its editor.
+  if(!device&&b==null){openTx=getIntent().getLongExtra(EXTRA_TX,0);Engine.Tx x=row(openTx);if(x!=null){tab="Activity";try{anchor=LocalDate.parse(x.date);}catch(RuntimeException ignored){}}else openTx=0;}}
+ Engine.Tx row(long id){if(id<=0||store==null)return null;for(Engine.Tx x:store.all())if(x.id==id&&x.active)return x;return null;}
  @Override public void onSaveInstanceState(Bundle b){if(card==null&&!device){super.onSaveInstanceState(b);return;}flushSettings();rememberScroll();b.putBoolean("pendingSmsEnable",pendingSmsEnable);b.putString("tab",tab);b.putString("anchor",anchor.toString());b.putBoolean("reviewOnly",reviewOnly);b.putBundle("scrollPositions",new Bundle(scrollPositions));super.onSaveInstanceState(b);}
  @Override public void onResume(){super.onResume();
   // The card's name, plan or very existence can change while this screen is away.
@@ -60,7 +66,8 @@ public class MainActivity extends Activity {
   CardBook.Card current=Cards.book(this).get(cardId);
   if(current==null){finish();return;}
   card=current;plan=Cards.plan(this,cardId);
-  IntentFilter f=new IntentFilter("in.local.cards.CHANGED");if(Build.VERSION.SDK_INT>=33)registerReceiver(changed,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changed,f);registered=true;draw();}
+  IntentFilter f=new IntentFilter("in.local.cards.CHANGED");if(Build.VERSION.SDK_INT>=33)registerReceiver(changed,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changed,f);registered=true;draw();
+  if(openTx>0){final Engine.Tx x=row(openTx);openTx=0;if(x!=null)root.post(()->{if(x.refund)refund(x);else edit(x);});}}
  @Override public void onPause(){flushSettings();if(card!=null){rememberScroll();HomeActivity.forget(cardId);}if(registered){unregisterReceiver(changed);registered=false;}super.onPause();}
  @Override public void onDestroy(){flushSettings();settingsHandler.removeCallbacksAndMessages(null);if(store!=null)store.close();super.onDestroy();}
  int themeColor(int attribute){android.util.TypedValue value=new android.util.TypedValue();getTheme().resolveAttribute(attribute,value,true);return value.data;}

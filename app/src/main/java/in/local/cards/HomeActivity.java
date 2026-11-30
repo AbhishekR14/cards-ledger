@@ -15,14 +15,17 @@ import java.util.*;
 /**
  * The card grid: one tile per credit card, plus a tile to add another.
  *
- * <p>Tapping a tile opens {@link MainActivity}, the ledger screen, scoped to that card.
+ * <p>Tapping a tile opens {@link MainActivity}, the ledger screen, scoped to that card. The Recent
+ * pill floating over the grid opens {@link RecentActivity}, every card's transactions in one list.
  */
 public class HomeActivity extends Activity {
  int MINT=Color.rgb(185,237,204),ON_ACCENT=Color.rgb(20,45,53),ON_TILE=Color.rgb(185,237,204),ON_NOTICE=Color.BLACK;
  int INK,MUTED,BG,SURFACE,NOTICE,CORAL,SUCCESS,TAB_BORDER;
  boolean darkMode;
  SharedPreferences g;
- LinearLayout root,body;
+ LinearLayout root,body,pill;TextView pillLabel;boolean pillCollapsed;android.animation.ValueAnimator pillMotion;
+ /** Tiles shorter than this grow to it; every tile on the grid then matches the tallest. */
+ static final int TILE_HEIGHT=176;
  final BroadcastReceiver changed=new BroadcastReceiver(){public void onReceive(Context c,Intent i){forget(i.getIntExtra(Cards.EXTRA_CARD,0));draw();}};
 
  /*
@@ -109,8 +112,20 @@ public class HomeActivity extends Activity {
 
  void draw(){
   CardBook book=Cards.book(this);
-  root=column();root.setBackgroundColor(BG);root.setPadding(dp(20),dp(12),dp(20),0);setContentView(root);
-  root.setOnApplyWindowInsetsListener((v,insets)->{root.setPadding(dp(20),Math.max(dp(12),insets.getSystemWindowInsetTop())+dp(14),dp(20),insets.getSystemWindowInsetBottom());return insets;});
+  // The grid scrolls beneath the Recent pill, which floats in the bottom corner.
+  FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(BG);
+  root=column();root.setPadding(dp(20),dp(12),dp(20),0);
+  frame.addView(root,new FrameLayout.LayoutParams(-1,-1));
+  setContentView(frame);
+  final FrameLayout.LayoutParams pillLayout=new FrameLayout.LayoutParams(-2,dp(56),Gravity.BOTTOM|Gravity.END);
+  pillLayout.setMarginEnd(dp(20));pillLayout.bottomMargin=dp(20);
+  pill=book.isEmpty()?null:pill();
+  if(pill!=null)frame.addView(pill,pillLayout);
+  frame.setOnApplyWindowInsetsListener((v,insets)->{
+   root.setPadding(dp(20),Math.max(dp(12),insets.getSystemWindowInsetTop())+dp(14),dp(20),insets.getSystemWindowInsetBottom());
+   if(pill!=null){pillLayout.bottomMargin=insets.getSystemWindowInsetBottom()+dp(20);pill.setLayoutParams(pillLayout);}
+   return insets;
+  });
   LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
   top.addView(text("Cards Ledger",28,INK,true),new LinearLayout.LayoutParams(0,-2,1));
   Button settings=button("Settings",v->open(new Intent(this,MainActivity.class).putExtra(MainActivity.EXTRA_DEVICE,true)));
@@ -122,7 +137,13 @@ public class HomeActivity extends Activity {
   gap(root,14);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
   root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-  body=column();body.setPadding(0,0,0,dp(24));scroll.addView(body);
+  // Room under the last row, so the pill never has to sit on a tile.
+  body=column();body.setPadding(0,0,0,dp(book.isEmpty()?24:96));scroll.addView(body);
+  // Scrolling down tucks the pill into a round button; scrolling up brings its label back.
+  scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{
+   if(y<=dp(24)||y<oldY-dp(4))collapsePill(false);
+   else if(y>oldY+dp(4))collapsePill(true);
+  });
   if(book.isEmpty())welcome();
   grid(book);
   refresh();
@@ -136,6 +157,7 @@ public class HomeActivity extends Activity {
      for(int j=0;j<row.getChildCount();j++)Motion.rise(row.getChildAt(j),order++,dp(28));
     }else Motion.rise(child,order++,dp(28));
    }
+   if(pill!=null)Motion.rise(pill,order,dp(28));
    entrance=false;
   }
  }
@@ -150,17 +172,79 @@ public class HomeActivity extends Activity {
   List<View> tiles=new ArrayList<>();
   for(CardBook.Card card:book.cards())tiles.add(tile(card));
   tiles.add(addTile(book));
+  final List<LinearLayout> rows=new ArrayList<>();
   for(int i=0;i<tiles.size();i+=2){
    LinearLayout row=new LinearLayout(this);
    for(int column=0;column<2;column++){
-    LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(0,dp(176),1);
+    // Each tile fills its row's height, so a row is as tall as its taller tile.
+    LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(0,-1,1);
     layout.bottomMargin=dp(12);
     if(column==1)layout.setMarginStart(dp(12));
-    if(i+column<tiles.size())row.addView(tiles.get(i+column),layout);
+    if(i+column<tiles.size()){View tile=tiles.get(i+column);tile.setMinimumHeight(dp(TILE_HEIGHT));row.addView(tile,layout);}
     else row.addView(new View(this),layout);
    }
-   add(body,row);
+   add(body,row);rows.add(row);
   }
+  // Then every row takes the tallest row's height, before anything is drawn, so the whole grid
+  // keeps one tile size even when one card has more to show.
+  body.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+   public boolean onPreDraw(){
+    body.getViewTreeObserver().removeOnPreDrawListener(this);
+    int tallest=0;for(LinearLayout row:rows)tallest=Math.max(tallest,row.getHeight());
+    boolean changed=false;
+    for(LinearLayout row:rows)if(row.getHeight()!=tallest){ViewGroup.LayoutParams layout=row.getLayoutParams();layout.height=tallest;row.setLayoutParams(layout);changed=true;}
+    return !changed;
+   }
+  });
+ }
+ /** The width inside a tile, for fitting its figures to one line. */
+ int tileTextWidth(){return (getResources().getDisplayMetrics().widthPixels-dp(40)-dp(12))/2-dp(32);}
+ /** One line: the text shrinks, no smaller than {@code minSp}, until it fits, then ellipsizes. */
+ void fit(TextView view,int width,float minSp){
+  view.setSingleLine(true);view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  float smallest=minSp*getResources().getDisplayMetrics().scaledDensity;
+  float size=view.getTextSize();String value=view.getText().toString();
+  while(size>smallest&&view.getPaint().measureText(value)>width){
+   size=Math.max(smallest,size-getResources().getDisplayMetrics().density);
+   view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size);
+  }
+ }
+ /** The floating Recent pill: an icon and a label, tucked to the icon alone while scrolling down. */
+ LinearLayout pill(){
+  // A redraw replaces the pill, so an animation still running belongs to the old one.
+  if(pillMotion!=null){pillMotion.cancel();pillMotion=null;}
+  LinearLayout p=new LinearLayout(this);p.setGravity(Gravity.CENTER_VERTICAL);p.setPadding(dp(16),0,dp(20),0);
+  int ripple=Color.argb(56,Color.red(ON_ACCENT),Color.green(ON_ACCENT),Color.blue(ON_ACCENT));
+  p.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(ripple),background(MINT,28),background(Color.WHITE,28)));
+  p.setElevation(dp(6));
+  ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_recent);icon.setImageTintList(ColorStateList.valueOf(ON_ACCENT));
+  p.addView(icon,new LinearLayout.LayoutParams(dp(24),dp(24)));
+  pillLabel=text("Recent",15,ON_ACCENT,true);pillLabel.setSingleLine(true);
+  LinearLayout.LayoutParams label=new LinearLayout.LayoutParams(-2,-2);label.setMarginStart(dp(10));
+  p.addView(pillLabel,label);
+  pillCollapsed=false;
+  p.setOnClickListener(v->open(new Intent(this,RecentActivity.class)));
+  p.setContentDescription("Recent: transactions from all cards");
+  Motion.pressable(p);
+  return p;
+ }
+ void collapsePill(final boolean collapse){
+  if(pill==null||pillLabel==null||collapse==pillCollapsed)return;
+  pillCollapsed=collapse;
+  if(pillMotion!=null)pillMotion.cancel();
+  pillLabel.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);
+  final int full=pillLabel.getMeasuredWidth();
+  final LinearLayout.LayoutParams label=(LinearLayout.LayoutParams)pillLabel.getLayoutParams();
+  final float from=label.width<0?1f:Math.min(1f,label.width/(float)Math.max(1,full)),to=collapse?0f:1f;
+  pillMotion=android.animation.ValueAnimator.ofFloat(from,to);
+  pillMotion.setDuration(Motion.on()?Motion.SHORT+40:0);pillMotion.setInterpolator(Motion.EASE);
+  pillMotion.addUpdateListener(a->{
+   float shown=(float)a.getAnimatedValue();
+   label.width=Math.round(full*shown);label.setMarginStart(Math.round(dp(10)*shown));
+   pillLabel.setAlpha(shown);pillLabel.setLayoutParams(label);
+   pill.setPadding(dp(16),0,dp(16)+Math.round(dp(4)*shown),0);
+  });
+  pillMotion.start();
  }
  View tile(final CardBook.Card card){
   SharedPreferences p=Cards.prefs(this,card.id);
@@ -178,13 +262,15 @@ public class HomeActivity extends Activity {
   Motion.pressable(tile);
   // The tile leads with what was spent this period; the reward it earned sits under it.
   String earnedText=plan.pointsUnit()?totals.reward+(totals.reward==1?" pt":" pts"):cash(earned);
-  add(tile,text(card.name,17,Color.WHITE,true));
-  add(tile,text(card.issuer+(four.isEmpty()?"":"  ···· "+four),12,Color.rgb(202,220,222),false));
+  // Names and figures keep to one line each, shrinking a little rather than wrapping.
+  int width=tileTextWidth();
+  TextView name=text(card.name,17,Color.WHITE,true);fit(name,width,14);add(tile,name);
+  TextView issuer=text(card.issuer+(four.isEmpty()?"":"  ···· "+four),12,Color.rgb(202,220,222),false);fit(issuer,width,11);add(tile,issuer);
   gap(tile,8);
-  add(tile,text(cash(totals.netSpend),24,Color.WHITE,true));
-  add(tile,text(totals.reversed>0?"net spent, after "+cash(totals.reversed)+" credited":"spent this period",11,Color.rgb(202,220,222),false));
+  TextView spent=text(cash(totals.netSpend),24,Color.WHITE,true);fit(spent,width,16);add(tile,spent);
+  TextView spentLabel=text(totals.reversed>0?"net, after "+cash(totals.reversed)+" credited":"spent this period",11,Color.rgb(202,220,222),false);fit(spentLabel,width,9);add(tile,spentLabel);
   gap(tile,6);
-  add(tile,text(capped?earnedText+" of "+(plan.pointsUnit()?plan.capAmount+" pts":cash(plan.capAmount)):earnedText+" earned",13,ON_TILE,true));
+  TextView reward=text(capped?earnedText+" of "+(plan.pointsUnit()?plan.capAmount+" pts":cash(plan.capAmount)):earnedText+" earned",13,ON_TILE,true);fit(reward,width,10);add(tile,reward);
   if(capped){
    ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
    bar.setMax(1000);bar.setProgress((int)Math.min(1000,earned*1000/Math.max(1,plan.capAmount)));

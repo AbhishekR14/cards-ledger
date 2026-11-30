@@ -25,13 +25,14 @@ build.ps1                            builds, tests, signs and verifies one APK
 | `CardBook`, `Cards` | The card registry and each card's storage |
 | `Store` | One SQLite ledger per card, with merchant mappings |
 | `Vault` | The whole-app backup format |
+| `Recent` | Merges every card's rows into the Recent timeline: order, filters and days |
 | `Json` | A small strict JSON reader and writer, so the above stay testable |
 | `SmsReceiver`, `CaptureStore` | Receive each new SMS and write it to its card's ledger |
-| `HomeActivity`, `MainActivity`, `PlanEditor` | The interface |
+| `HomeActivity`, `MainActivity`, `RecentActivity`, `PlanEditor` | The interface |
 | `Palette`, `Motion` | Colour, including Material You, and animation |
 
-`Engine`, `Alerts`, `Credits`, `SmsCapture`, `RewardPlan`, `Rewards`, `Rows`, `CardBook`, `Vault`
-and `Json` have no Android dependencies, which is what lets the test suites run on a plain JDK.
+`Engine`, `Alerts`, `Credits`, `SmsCapture`, `RewardPlan`, `Rewards`, `Rows`, `CardBook`, `Vault`,
+`Recent` and `Json` have no Android dependencies, which is what lets the test suites run on a plain JDK.
 
 ## Running the tests
 
@@ -41,8 +42,8 @@ pwsh ./tools/test.ps1      # Windows, or anywhere with PowerShell
 ```
 
 This runs `EngineTest` (parser, periods, SMS capture, settings validation) and
-`MultiCardTest` (JSON, reward plans, reward totals, the card registry, alert routing, credits and
-backups): about five thousand checks in all. `RewardsTest` includes a randomised comparison of the generic
+`MultiCardTest` (JSON, reward plans, reward totals, the card registry, alert routing, credits,
+backups and the Recent timeline): about five thousand checks in all. `RewardsTest` includes a randomised comparison of the generic
 reward calculator against `Engine.totals` for the HSBC Live+ preset.
 
 The **Tests** workflow runs the same suites on every push to `main` and on pull requests.

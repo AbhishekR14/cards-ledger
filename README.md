@@ -29,6 +29,8 @@ stays on your phone.
   HDFC Ultimo, Axis NEO, IDFC FIRST Millennia, Scapia Federal, HDFC Regalia Gold and IndusInd Tiger.
 - **Payments and reversals.** Bill payments are recorded without touching rewards; a credit that
   reverses a purchase takes that category's cashback or points back with it.
+- **Recent across cards.** One timeline of every card's transactions, newest first, with filters for
+  anything to review and for credits.
 - **A review queue.** Unknown merchants, suggested categories, possible duplicates and unlinked
   refunds wait for a look instead of quietly skewing the estimate.
 - **One-file backup.** Every card, transaction, merchant mapping and reward plan, restored exactly

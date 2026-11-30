@@ -17,7 +17,14 @@ points each one earns, from the transaction alerts your banks already send.
 
 **Home** is a grid of your cards. Each tile shows what the card spent this statement period, net of
 credits, and the reward it earned against its cap. A dot means something is waiting for review.
-Tap a tile to open the card; press and hold to rename, recolour, reorder or remove it.
+Tap a tile to open the card; press and hold to rename, recolour, reorder or remove it. Every tile
+is the same size: when one card has more to show, the whole grid grows to match it.
+
+**Recent**, the pill in the bottom corner of the home screen, lists every card's transactions in one
+timeline, newest first and grouped by day, with each row marked in its card's colour. Filter it to
+**Needs review** or **Credits**, and use **Show older** to go further back than the last 30 days.
+Tap a row to open that card's Activity with the transaction ready to edit. The pill tucks into a
+round button while you scroll down the grid and opens out again when you scroll up.
 
 **A card** has three tabs:
 
