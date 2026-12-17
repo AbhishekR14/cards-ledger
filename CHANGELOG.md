@@ -3,7 +3,7 @@
 All notable changes to Cards Ledger are recorded here. The project follows
 [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.2.0
 
 ### Added
 
