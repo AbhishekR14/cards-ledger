@@ -1,0 +1,150 @@
+// UI tests: the app's real activities and SMS receiver, run on Android 15 by Robolectric on a
+// plain JVM, with no emulator, phone or Android SDK. Needs JDK 21 and Gradle 8:
+//
+//   gradle -p uitest test
+//
+// Screenshots of each step are written to uitest/build/screenshots. See docs/DEVELOPMENT.md.
+
+import org.gradle.api.artifacts.transform.InputArtifact
+import org.gradle.api.artifacts.transform.TransformAction
+import org.gradle.api.artifacts.transform.TransformOutputs
+import org.gradle.api.artifacts.transform.TransformParameters
+
+plugins { id 'java' }
+
+def versions = [
+  robolectric: '4.18.1',
+  // The Android 15 framework jar that this Robolectric release runs; update both together.
+  androidAll: '15-robolectric-14663667-2',
+  aapt2: '9.5.3-16666295',
+]
+def osName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def aapt2Platform = osName.contains('win') ? 'windows' : osName.contains('mac') ? 'osx' : 'linux'
+def aapt2Name = aapt2Platform == 'windows' ? 'aapt2.exe' : 'aapt2'
+def app = file('../app/src/main')
+
+repositories {
+  google()
+  mavenCentral()
+}
+
+configurations {
+  aapt2
+  sandbox
+}
+
+// androidx.test, which Robolectric uses, ships as Android libraries (.aar); a plain Java build
+// takes the classes.jar inside each one.
+def artifactType = Attribute.of('artifactType', String)
+abstract class AarClasses implements TransformAction<TransformParameters.None> {
+  @InputArtifact abstract Provider<FileSystemLocation> getInputArtifact()
+  void transform(TransformOutputs outputs) {
+    File aar = inputArtifact.get().asFile
+    File jar = outputs.file(aar.name.replaceAll(/\.aar$/, '.jar'))
+    new java.util.zip.ZipFile(aar).withCloseable { zip ->
+      jar.withOutputStream { it << zip.getInputStream(zip.getEntry('classes.jar')) }
+    }
+  }
+}
+
+dependencies {
+  registerTransform(AarClasses) {
+    from.attribute(artifactType, 'aar')
+    to.attribute(artifactType, 'jar')
+  }
+  aapt2 "com.android.tools.build:aapt2:${versions.aapt2}:${aapt2Platform}"
+  sandbox "org.robolectric:android-all-instrumented:${versions.androidAll}-i7"
+  compileOnly "org.robolectric:android-all:${versions.androidAll}"
+  testCompileOnly "org.robolectric:android-all:${versions.androidAll}"
+  // JUnit reads @Config's defaults, which name Android classes, before the sandbox starts.
+  testRuntimeOnly "org.robolectric:android-all:${versions.androidAll}"
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation "org.robolectric:robolectric:${versions.robolectric}"
+}
+['testCompileClasspath', 'testRuntimeClasspath'].each {
+  configurations[it].attributes.attribute(artifactType, 'jar')
+}
+
+java {
+  sourceCompatibility = JavaVersion.VERSION_17
+  targetCompatibility = JavaVersion.VERSION_17
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// Resources: compiled and linked by aapt2 against the same Android 15 framework, giving R.java
+// for the app's code and the resource APK Robolectric loads.
+def aapt2Dir = layout.buildDirectory.dir('aapt2')
+def resourcesDir = layout.buildDirectory.dir('resources-apk')
+def rDir = layout.buildDirectory.dir('generated/r')
+def testConfigDir = layout.buildDirectory.dir('generated/test-config')
+
+def unpackAapt2 = tasks.register('unpackAapt2', Sync) {
+  from { zipTree(configurations.aapt2.singleFile) }
+  include aapt2Name
+  into aapt2Dir
+  filePermissions { unix('rwxr-xr-x') }
+}
+def compileResources = tasks.register('compileResources', Exec) {
+  dependsOn unpackAapt2
+  inputs.dir("$app/res")
+  def out = resourcesDir.get().file('compiled.zip').asFile
+  outputs.file(out)
+  doFirst { out.parentFile.mkdirs() }
+  executable aapt2Dir.get().file(aapt2Name).asFile
+  args 'compile', '--dir', "$app/res", '-o', out
+}
+def linkResources = tasks.register('linkResources', Exec) {
+  dependsOn compileResources
+  def framework = configurations.compileClasspath
+  inputs.files(framework)
+  inputs.file("$app/AndroidManifest.xml")
+  inputs.file(resourcesDir.get().file('compiled.zip'))
+  outputs.file(resourcesDir.get().file('resources.apk'))
+  outputs.dir(rDir)
+  doFirst { delete rDir }
+  executable aapt2Dir.get().file(aapt2Name).asFile
+  argumentProviders.add({ [
+    'link', '-I', framework.find { it.name.startsWith('android-all-') }.absolutePath,
+    '--manifest', file("$app/AndroidManifest.xml").absolutePath,
+    '-o', resourcesDir.get().file('resources.apk').asFile.absolutePath,
+    '--java', rDir.get().asFile.absolutePath,
+    resourcesDir.get().file('compiled.zip').asFile.absolutePath,
+  ] } as CommandLineArgumentProvider)
+}
+// Tells Robolectric where the manifest and resources are.
+def testConfig = tasks.register('testConfig', WriteProperties) {
+  destinationFile = testConfigDir.get().file('com/android/tools/test_config.properties')
+  property 'android_merged_manifest', file("$app/AndroidManifest.xml").absolutePath
+  property 'android_resource_apk', resourcesDir.get().file('resources.apk').asFile.absolutePath
+  property 'android_custom_package', 'in.local.cards'
+}
+// Robolectric's Android 15 jar, resolved and cached by Gradle like any dependency.
+def sandboxDir = layout.buildDirectory.dir('robolectric-deps')
+def sandboxJars = tasks.register('sandboxJars', Sync) {
+  from configurations.sandbox
+  into sandboxDir
+}
+
+sourceSets {
+  main.java.srcDirs = ["$app/java", rDir]
+  test.resources.srcDir(testConfigDir)
+}
+tasks.named('compileJava') { dependsOn linkResources }
+tasks.named('processTestResources') { dependsOn testConfig }
+
+test {
+  dependsOn sandboxJars, linkResources
+  maxHeapSize = '4g'
+  jvmArgs '--add-opens=java.base/java.io=ALL-UNNAMED'
+  systemProperty 'robolectric.offline', 'true'
+  systemProperty 'robolectric.dependency.dir', sandboxDir.get().asFile.absolutePath
+  def screenshots = layout.buildDirectory.dir('screenshots').get().asFile
+  systemProperty 'screenshots', screenshots.absolutePath
+  doFirst {
+    if (!JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_21))
+      throw new GradleException("The UI tests run Android 15, which Robolectric needs JDK 21 or newer for; this is JDK ${JavaVersion.current()}.")
+    delete screenshots
+    screenshots.mkdirs()
+  }
+  testLogging { events 'passed', 'failed', 'skipped'; exceptionFormat 'full' }
+}

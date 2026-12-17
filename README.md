@@ -92,6 +92,12 @@ The parser and reward tests need only JDK 17:
 ./tools/test.sh          # or: pwsh ./tools/test.ps1
 ```
 
+The UI tests run the real screens on Robolectric with JDK 21 and Gradle 8, without a phone:
+
+```sh
+gradle -p uitest test
+```
+
 The APK builds on Windows with JDK 17 and Android SDK Platform 35 and Build-Tools 35.0.0, with no
 Gradle or Android Studio required:
 

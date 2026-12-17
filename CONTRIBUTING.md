@@ -19,7 +19,8 @@ OTPs, balances, reference numbers, backups or screenshots showing card details.
    `tests/`; `MultiCardTest` runs the reward, routing, credit and backup suites, and `EngineTest`
    runs the parser and capture suites.
 3. Run the tests with `./tools/test.sh` or `pwsh ./tools/test.ps1`.
-4. For a change to the interface, build the APK and check it on a phone using the
+4. For a change to the interface, run the UI tests with `gradle -p uitest test` (JDK 21), then
+   build the APK and check it on a phone using the
    [device testing checklist](docs/DEVICE-TESTING.md).
 5. Describe what changed and how you verified it in the pull request.
 

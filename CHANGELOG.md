@@ -3,6 +3,18 @@
 All notable changes to Cards Ledger are recorded here. The project follows
 [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+
+- Home tiles no longer stretch to fill the screen when the grid has an odd number of tiles, as with
+  no cards or two cards.
+- A capital letter in the statement-day help in a card's Settings.
+
+### Added
+
+- **UI tests** in `uitest/`: the real screens and SMS capture, run on Robolectric without a phone.
+
 ## 1.2.0
 
 ### Added

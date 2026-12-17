@@ -11,6 +11,7 @@ app/src/main/java/in/local/cards/    the app's code
 app/src/main/res/                    themes, transitions, drawables
 tests/                               plain-Java test suites
 tools/                               test runners and APK verification
+uitest/                              UI tests: the real screens on Robolectric
 build.ps1                            builds, tests, signs and verifies one APK
 ```
 
@@ -48,6 +49,26 @@ backups, the Recent timeline and daily backup rotation): about five thousand che
 reward calculator against `Engine.totals` for the HSBC Live+ preset.
 
 The **Tests** workflow runs the same suites on every push to `main` and on pull requests.
+
+## UI tests
+
+The suites above leave out the interface. `uitest/` runs the app's real activities and SMS
+receiver on Android 15 with [Robolectric](https://robolectric.org), on a plain JVM, with no
+emulator, phone or Android SDK. The tests tap tiles and buttons, fill in dialogs, deliver SMS as
+the radio does, and back up and restore through real files. Requirements: JDK 21 and Gradle 8.
+
+```sh
+gradle -p uitest test
+```
+
+The first run downloads about 600 MB (Robolectric's Android 15 framework, and `aapt2` from
+Google's Maven repository for the resources) and caches it in `~/.gradle`. A screenshot of each
+step is written to `uitest/build/screenshots`. The app's own build stays Gradle-free: `uitest/`
+only reads `app/src/main`.
+
+Robolectric runs the real Android framework, so layout, dialogs and broadcasts behave as on a
+phone, but it is not one: installing the APK, permission screens, the SMS radio, wallpaper colours
+and TalkBack still need the [device testing checklist](DEVICE-TESTING.md).
 
 ## Building the APK
 
