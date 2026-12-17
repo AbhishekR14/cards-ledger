@@ -21,12 +21,14 @@ stays on your phone.
 ## Features
 
 - **Every card in one place.** A home screen of cards, each showing this period's net spend and
-  the reward earned against its cap.
+  the reward earned against its cap, sorted so the cards you are using come first.
 - **Automatic capture.** New transaction SMS are matched to the right card by bank and last four
   digits, so two cards at one bank, or two cards with the same digits, never get mixed up.
 - **Reward rules per card.** Percentages or points per block of spend, shared caps and per-tier
-  ceilings, category by category. Presets cover HSBC Live+, Amazon Pay ICICI, Swiggy HDFC, PhonePe
-  HDFC Ultimo, Axis NEO, IDFC FIRST Millennia, Scapia Federal, HDFC Regalia Gold and IndusInd Tiger.
+  ceilings, category by category. Presets cover HSBC Live+, Amazon Pay ICICI, Swiggy HDFC Ornge and BLCK,
+  PhonePe HDFC Ultimo, Axis NEO, IDFC FIRST Millennia, Scapia Federal, HDFC Regalia Gold and IndusInd Tiger.
+- **Milestones.** Each capped tier shows what it has earned, what is left and how much more spend
+  reaches the cap. Cards that count cashback by calendar month but bill mid-month show both.
 - **Payments and reversals.** Bill payments are recorded without touching rewards; a credit that
   reverses a purchase takes that category's cashback or points back with it.
 - **Recent across cards.** One timeline of every card's transactions, newest first, with filters for
@@ -34,7 +36,7 @@ stays on your phone.
 - **A review queue.** Unknown merchants, suggested categories, possible duplicates and unlinked
   refunds wait for a look instead of quietly skewing the estimate.
 - **One-file backup.** Every card, transaction, merchant mapping and reward plan, restored exactly
-  after a reinstall.
+  after a reinstall. A daily backup keeps the last seven days in a folder you choose.
 - **Made for Android today.** Material You colours from your wallpaper, light and dark themes that
   follow the system, and swipe navigation.
 

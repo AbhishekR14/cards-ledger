@@ -30,6 +30,8 @@ public final class Vault {
  /** Everything in the file. */
  public static final class Snapshot {
   public String theme="system";
+  /** Whether the home grid orders cards by this period's spend. */
+  public boolean sortBySpend=true;
   public final List<CardData> cards=new ArrayList<>();
   public int rowCount(){int n=0;for(CardData card:cards)n+=card.rows.size();return n;}
  }
@@ -39,6 +41,7 @@ public final class Vault {
   out.put("format",FORMAT);
   out.put("saved",java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString());
   out.put("theme",snapshot.theme);
+  out.put("sortBySpend",snapshot.sortBySpend);
   List<Object> cards=new ArrayList<>();
   for(CardData data:snapshot.cards){
    Map<String,Object> card=new LinkedHashMap<>();
@@ -86,6 +89,7 @@ public final class Vault {
   Snapshot snapshot=new Snapshot();
   String theme=Json.text(source,"theme","system");
   snapshot.theme="dark".equals(theme)||"light".equals(theme)?theme:"system";
+  snapshot.sortBySpend=Json.flag(source,"sortBySpend",true);
   List<Object> cards=Json.children(source,"cards");
   if(cards.isEmpty())throw new IllegalArgumentException("The backup holds no cards.");
   if(cards.size()>MAX_CARDS)throw new IllegalArgumentException("The backup holds more cards than this app tracks.");

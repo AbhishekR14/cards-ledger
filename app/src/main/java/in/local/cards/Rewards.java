@@ -23,6 +23,23 @@ public final class Rewards {
    this.label=label;this.spend=spend;this.reward=reward;this.capped=capped;this.paying=paying;
   }
  }
+ /**
+  * How far one paying tier is toward its own ceiling this period. {@code ceiling} is 0 for a tier
+  * with no ceiling, and then {@code spendLeft} is -1.
+  */
+ public static final class Milestone {
+  /** "5% · Swiggy app + Online spends", or "4 pts per ₹150 · Everyday spends". */
+  public final String label;
+  /** Spend in the tier, its reward after the ceiling, the ceiling, and the spend left to reach it. */
+  public final long spend,earned,ceiling,spendLeft;
+  Milestone(String label,long spend,long earned,long ceiling,long spendLeft){
+   this.label=label;this.spend=spend;this.earned=earned;this.ceiling=ceiling;this.spendLeft=spendLeft;
+  }
+  public boolean capped(){return ceiling>0;}
+  public boolean reached(){return ceiling>0&&earned>=ceiling;}
+  /** Reward still to earn before the ceiling, never below 0. */
+  public long left(){return ceiling>0?Math.max(0,ceiling-Math.max(0,earned)):-1;}
+ }
  public static final class Totals {
   /** Spend, in paise. */
   public long totalSpend,cappedSpend,baseSpend,excludedSpend,unknownSpend,refunds;
@@ -38,6 +55,10 @@ public final class Rewards {
   public long netSpend;
   public long[] spendByCategory=new long[0];
   public final List<Line> lines=new ArrayList<>();
+  /** One per paying tier, in the plan's order. */
+  public final List<Milestone> milestones=new ArrayList<>();
+  /** True when any tier has its own ceiling, which is when milestones are worth showing. */
+  public boolean hasMilestones(){for(Milestone m:milestones)if(m.capped())return true;return false;}
   public int review;
   /** Cashback value of {@link #reward}, in paise, for a points plan with a stated point value. */
   public long valuePaise(RewardPlan plan){
@@ -77,11 +98,14 @@ public final class Rewards {
   Map<String,Long> bucketSpend=new LinkedHashMap<>();
   Map<String,RewardPlan.Category> buckets=new LinkedHashMap<>();
   Map<String,Integer> members=new HashMap<>();
+  Map<String,List<String>> names=new HashMap<>();
   for(int index=1;index<plan.count();index++){
    RewardPlan.Category category=plan.category(index);
    String bucket=category.bucket();
    if(!buckets.containsKey(bucket))buckets.put(bucket,category);
    members.put(bucket,(members.containsKey(bucket)?members.get(bucket):0)+1);
+   if(!names.containsKey(bucket))names.put(bucket,new ArrayList<String>());
+   names.get(bucket).add(category.name);
    bucketSpend.put(bucket,(bucketSpend.containsKey(bucket)?bucketSpend.get(bucket):0L)+t.spendByCategory[index]);
   }
 
@@ -105,7 +129,13 @@ public final class Rewards {
    else t.excludedSpend+=spend;
    // A tier holding one category is named after it ("Amazon (Prime) · 5%"); several categories
    // sharing a rate keep the generic wording, as HSBC's four 10% categories do.
-   t.lines.add(new Line(members.get(entry.getKey())==1?category.label():label(category),spend,reward,category.capped,paying));
+   // Several uncapped categories sharing a tier, as Swiggy and online do on the Ornge card, are
+   // named together, because the generic wording would call them "other" spend.
+   int count=members.get(entry.getKey());
+   String together=join(names.get(entry.getKey()));
+   t.lines.add(new Line(count==1?category.label():category.capped?label(category):together+" · "+rate(category),spend,reward,category.capped,paying));
+   if(paying)t.milestones.add(new Milestone(rate(category)+" · "+(count==1?category.name:together),spend,reward,category.ceiling,
+    category.ceiling>0&&reward<category.ceiling?Math.max(0,needed(category,category.ceiling)-Math.max(0,spend)):category.ceiling>0?0:-1));
   }
 
   t.cappedReward=RewardPlan.CAP_REWARD.equals(plan.capBasis)?Math.min(plan.capAmount,t.cappedRewardBeforeCap):t.cappedRewardBeforeCap;
@@ -141,6 +171,22 @@ public final class Rewards {
   return category.round?Math.round(spend*(category.rateBps/10000.0)):spend*category.rateBps/10000;
  }
 
+ /** The spend at which {@code category} earns {@code reward}: what its ceiling takes to reach. */
+ public static long needed(RewardPlan.Category category,long reward){
+  if(reward<=0)return 0;
+  if(category.pointsBased())return category.points<=0?0:((reward+category.points-1)/category.points)*category.blockPaise;
+  if(category.rateBps<=0)return 0;
+  return (reward*10000+category.rateBps-1)/category.rateBps;
+ }
+ /** "5%" or "4 pts per ₹150". */
+ public static String rate(RewardPlan.Category category){
+  return category.pointsBased()?category.points+(category.points==1?" pt":" pts")+" per "+RewardPlan.rupees(category.blockPaise):RewardPlan.percent(category.rateBps);
+ }
+ private static String join(List<String> values){
+  StringBuilder out=new StringBuilder();
+  for(String value:values)out.append(out.length()==0?"":" + ").append(value);
+  return out.toString();
+ }
  /** Engine's wording for the three HSBC buckets, generalised to any rate. */
  public static String label(RewardPlan.Category category){
   if(category.pointsBased())return "Spend earning "+category.points+(category.points==1?" pt":" pts")+" per "+RewardPlan.rupees(category.blockPaise);

@@ -1,4 +1,5 @@
 import in.local.cards.CardBook;
+import java.util.*;
 
 public class CardBookTest {
  static int checks;
@@ -66,6 +67,15 @@ public class CardBookTest {
   StringBuilder many=new StringBuilder("{\"cards\":[");
   for(int i=1;i<=CardBook.MAX_CARDS+5;i++)many.append(i>1?",":"").append("{\"id\":").append(i).append("}");
   check(CardBook.decode(many.append("]}").toString()).size()==CardBook.MAX_CARDS,"a registry is capped at the card limit");
+  // The grid can order cards by this period's spend: highest first, ties keep the set order.
+  List<CardBook.Card> set=new ArrayList<>();
+  for(int i=1;i<=5;i++)set.add(new CardBook.Card(i,"Card "+i,"Bank","",0,true));
+  Map<Integer,Long> spend=new HashMap<>();spend.put(1,0L);spend.put(2,500000L);spend.put(3,-100L);spend.put(4,900000L);
+  List<CardBook.Card> sorted=CardBook.bySpend(set,spend);
+  StringBuilder order=new StringBuilder();for(CardBook.Card c:sorted)order.append(c.id);
+  check(order.toString().equals("42135"),"cards with spend come first, highest first, and cards at nothing keep their order");
+  check(set.get(0).id==1,"sorting leaves the registry's own order alone");
+  check(CardBook.bySpend(set,new HashMap<>()).equals(set),"with no figures yet the order is unchanged");
   return checks;
  }
  public static void main(String[] args){System.out.println("CardBookTest: "+run()+" checks");}

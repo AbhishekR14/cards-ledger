@@ -37,6 +37,11 @@ final class PlanEditor {
    :host.reward(plan.capAmount)+(RewardPlan.CAP_SPEND.equals(plan.capBasis)?" of qualifying spend":" of rewards")+" per period",14,host.INK,false));
   host.add(l,host.button("Edit cap and reward unit",v->{dialog.dismiss();editCap();}));
   host.gap(l,14);
+  host.add(l,host.text("Cashback period",13,host.MUTED,true));
+  host.add(l,host.text(plan.calendarMonth()?"Calendar month: tiers and caps reset on the 1st, whatever day the bill closes."
+   :"Same as the statement: tiers and caps reset when the bill closes.",14,host.INK,false));
+  host.add(l,host.button("Change cashback period",v->{dialog.dismiss();choosePeriod();}));
+  host.gap(l,14);
   host.add(l,host.button("Start from a preset",v->{dialog.dismiss();choosePreset();}));
   host.add(l,host.button("Plan as JSON",v->{dialog.dismiss();editJson();}));
   dialog.show();
@@ -134,13 +139,25 @@ final class PlanEditor {
      String text=value.getText().toString().trim();
      long pointValue=text.isEmpty()?0:Engine.money(text);
      save(new RewardPlan(host.plan.id,host.plan.name,unit.getSelectedItemPosition()==1?RewardPlan.UNIT_POINTS:RewardPlan.UNIT_CASHBACK,
-      chosen,capAmount,pointValue,host.plan.categories));
+      chosen,capAmount,pointValue,host.plan.categories,host.plan.period));
      open();
     }catch(IllegalArgumentException error){host.toast(error.getMessage());open();
     }catch(RuntimeException error){host.toast("Enter the cap as an amount, for example 1200.");open();}
    }).show();
  }
 
+ /** Some cards count cashback per calendar month while the bill closes mid-month. */
+ private void choosePeriod(){
+  final RewardPlan plan=host.plan;
+  new AlertDialog.Builder(host).setTitle("Cashback period")
+   .setSingleChoiceItems(new String[]{"Same as the statement","Calendar month (1st to month end)"},plan.calendarMonth()?1:0,(d,which)->{
+    d.dismiss();
+    String chosen=which==1?RewardPlan.PERIOD_CALENDAR:RewardPlan.PERIOD_STATEMENT;
+    if(!chosen.equals(plan.period))save(plan.withPeriod(chosen));
+    open();
+   })
+   .setNegativeButton("Cancel",(d,w)->open()).show();
+ }
  private void choosePreset(){
   final List<RewardPlan> presets=RewardPlan.presets();
   String[] names=new String[presets.size()];
@@ -182,7 +199,7 @@ final class PlanEditor {
   return out.toString().trim();
  }
  private RewardPlan rebuild(RewardPlan plan,List<RewardPlan.Category> categories){
-  return new RewardPlan(plan.id,plan.name,plan.unit,plan.capBasis,plan.capAmount,plan.pointValuePaise,categories);
+  return plan.withCategories(categories);
  }
  private void save(RewardPlan plan){
   Cards.savePlan(host,host.cardId,plan);

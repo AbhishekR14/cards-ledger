@@ -19,6 +19,7 @@ javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$out" \
  "$src/Credits.java" \
  "$src/Vault.java" \
  "$src/Recent.java" \
+ "$src/AutoBackup.java" \
  "$root/tests/EngineTest.java" \
  "$root/tests/SmsCaptureTest.java" \
  "$root/tests/SettingsValuesTest.java" \
@@ -30,6 +31,7 @@ javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d "$out" \
  "$root/tests/CreditsTest.java" \
  "$root/tests/VaultTest.java" \
  "$root/tests/RecentTest.java" \
+ "$root/tests/AutoBackupTest.java" \
  "$root/tests/MultiCardTest.java"
 java -cp "$out" EngineTest
 java -cp "$out" MultiCardTest

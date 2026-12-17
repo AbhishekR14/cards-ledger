@@ -215,6 +215,32 @@ public class RewardsTest {
   check(earned.reward==100,"points accrue on whole spend blocks only");
   check(earned.valuePaise(points)==2500,"points convert at the plan's stated value");
   check(Rewards.totals(Arrays.asList(tx(1,14999,1,"2026-11-05")),START,END,points).reward==0,"a part block earns nothing");
+  // Milestones: each paying tier against its own ceiling.
+  RewardPlan ornge=RewardPlan.swiggyHdfcOrnge();
+  List<Engine.Tx> month=new ArrayList<>(Arrays.asList(
+   tx(901,800000,1,"2026-12-02"),   // ₹8,000 on Swiggy
+   tx(902,400000,2,"2026-12-05"),   // ₹4,000 online
+   tx(903,1000000,3,"2026-12-06"))); // ₹10,000 elsewhere
+  Rewards.Totals m=Rewards.totals(month,LocalDate.of(2026,12,1),LocalDate.of(2026,12,31),ornge);
+  check(m.hasMilestones()&&m.milestones.size()==2,"Ornge shows a milestone for each paying tier");
+  Rewards.Milestone five=m.milestones.get(0),one=m.milestones.get(1);
+  check(five.label.equals("5% · Swiggy app + Online spends"),"Swiggy and online share one milestone, named together");
+  check(five.spend==1200000&&five.earned==60000&&five.ceiling==150000,"₹12,000 at 5% earns ₹600 of ₹1,500");
+  check(five.left()==90000&&five.spendLeft==1800000,"₹900 is left, which takes ₹18,000 more at 5%");
+  check(one.label.equals("1% · Other spends")&&one.earned==10000&&one.spendLeft==9000000,"₹10,000 at 1% leaves ₹90,000 to the ₹1,000 cap");
+  check(m.lines.get(0).label.equals("Swiggy app + Online spends · 5%"),"the overview line names both categories too");
+  month.add(tx(904,3000000,1,"2026-12-20"));                   // ₹30,000 more on Swiggy
+  Rewards.Totals full=Rewards.totals(month,LocalDate.of(2026,12,1),LocalDate.of(2026,12,31),ornge);
+  check(full.milestones.get(0).reached()&&full.milestones.get(0).earned==150000,"the 5% tier stops at its cap");
+  check(full.milestones.get(0).left()==0&&full.milestones.get(0).spendLeft==0,"a reached cap has nothing left");
+  Rewards.Totals none=Rewards.totals(month,LocalDate.of(2026,12,1),LocalDate.of(2026,12,31),RewardPlan.flatCashback());
+  check(!none.hasMilestones()&&none.milestones.get(0).spendLeft==-1&&!none.milestones.get(0).capped(),"a plan with no ceilings has no milestones to show");
+  check(!Rewards.totals(month,LocalDate.of(2026,12,1),LocalDate.of(2026,12,31),RewardPlan.hsbcLivePlus()).hasMilestones(),"HSBC's shared cap stays in the headline, not milestones");
+  Rewards.Totals pointTier=Rewards.totals(Arrays.asList(tx(905,100000,1,"2026-12-02")),LocalDate.of(2026,12,1),LocalDate.of(2026,12,31),
+   new RewardPlan("p","P",RewardPlan.UNIT_POINTS,RewardPlan.CAP_NONE,0,25,Arrays.asList(new RewardPlan.Category("Tier",0,10,15000,false,false,500,java.util.Collections.<String>emptyList()))));
+  check(pointTier.milestones.get(0).label.equals("10 pts per ₹150 · Tier")&&pointTier.milestones.get(0).earned==60,"points milestones count points");
+  check(pointTier.milestones.get(0).spendLeft==750000-100000,"500 points at 10 per ₹150 take ₹7,500 in all");
+  check(Rewards.needed(ornge.category(1),150000)==3000000,"₹1,500 at 5% takes ₹30,000");
   return checks;
  }
  public static void main(String[] args){System.out.println("RewardsTest: "+run()+" checks");}

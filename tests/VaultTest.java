@@ -52,6 +52,10 @@ public class VaultTest {
   Vault.Snapshot after=Vault.decode(Vault.encode(before));
 
   check(after.theme.equals("dark"),"the theme survives a backup");
+  Vault.Snapshot unsorted=sample();unsorted.sortBySpend=false;
+  check(!Vault.decode(Vault.encode(unsorted)).sortBySpend,"turning off sort by spend survives a backup");
+  check(Vault.decode(Vault.encode(sample())).sortBySpend,"sort by spend survives a backup");
+  check(Vault.decode("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1}]}").sortBySpend,"an older backup sorts by spend, the default");
   Vault.Snapshot following=sample();following.theme="system";
   check(Vault.decode(Vault.encode(following)).theme.equals("system"),"following the system survives a backup instead of turning light");
   check(Vault.decode("{\"format\":\"cards-ledger-backup-v1\",\"theme\":\"sepia\",\"cards\":[{\"id\":1}]}").theme.equals("system"),"an unknown theme falls back to following the system");

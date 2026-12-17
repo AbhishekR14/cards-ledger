@@ -47,6 +47,19 @@ public final class CardBook {
  public int size(){return cards.size();}
  public boolean isEmpty(){return cards.isEmpty();}
  public Card get(int id){for(Card card:cards)if(card.id==id)return card;return null;}
+ /**
+  * The cards as the grid shows them when sorted by spend: highest net spend first, cards with
+  * nothing spent last. Cards that spent the same, all the zeros included, keep the order the
+  * book holds them in, which is the order chosen by hand. Alert routing never uses this order.
+  */
+ public static List<Card> bySpend(List<Card> cards,Map<Integer,Long> spend){
+  List<Card> out=new ArrayList<>(cards);
+  out.sort((a,b)->Long.compare(spendOf(spend,b),spendOf(spend,a)));
+  return out;
+ }
+ private static long spendOf(Map<Integer,Long> spend,Card card){
+  Long value=spend.get(card.id);return value==null?0:Math.max(0,value);
+ }
  public Card at(int position){return cards.get(position);}
  public int nextId(){int next=1;for(Card card:cards)next=Math.max(next,card.id+1);return next;}
 

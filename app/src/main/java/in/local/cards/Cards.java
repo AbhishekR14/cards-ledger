@@ -23,6 +23,8 @@ import java.util.*;
 public final class Cards {
  public static final String EXTRA_CARD="in.local.cards.CARD";
  public static final String GLOBAL="app",REGISTRY="cards";
+ /** Global key: whether the grid sorts cards by spend. On unless turned off. */
+ public static final String SORT_BY_SPEND="sortBySpend";
  /** Keys that belong to the device rather than to one card. */
  private static final String[] SHARED={"theme","capture","started","captureEdition","lastCaptured","captureError"};
 
@@ -103,6 +105,7 @@ public final class Cards {
  public static Vault.Snapshot snapshot(Context context){
   Vault.Snapshot out=new Vault.Snapshot();
   out.theme=global(context).getString("theme","system");
+  out.sortBySpend=global(context).getBoolean(SORT_BY_SPEND,true);
   for(CardBook.Card card:book(context).cards()){
    Vault.CardData data=new Vault.CardData();
    data.card=card;
@@ -131,7 +134,7 @@ public final class Cards {
   CardBook book=new CardBook();
   for(Vault.CardData data:snapshot.cards)book.restore(data.card);
   save(context,book);
-  global(context).edit().putString("theme",snapshot.theme).putBoolean("capture",false).remove("started").apply();
+  global(context).edit().putString("theme",snapshot.theme).putBoolean(SORT_BY_SPEND,snapshot.sortBySpend).putBoolean("capture",false).remove("started").apply();
   for(Vault.CardData data:snapshot.cards){
    prefs(context,data.card.id).edit()
     .putString("last4",data.last4)

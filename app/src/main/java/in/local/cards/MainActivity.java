@@ -112,7 +112,11 @@ public class MainActivity extends Activity {
  }
  String cash(long n){return java.text.NumberFormat.getCurrencyInstance(new Locale("en","IN")).format(n/100d);}
  int day(){return p.getInt("day",0);} long cap(){return p.getLong("cap",plan==null?120000:plan.capAmount);}
- LocalDate start(){return Engine.cycleStart(anchor,day());} LocalDate end(){return Engine.cycleEnd(start(),day());}
+ /** The period on screen. Overview follows the plan's cashback period, which can be the calendar
+  * month on a card whose bill closes mid-month; Activity always follows the bill. */
+ int periodDay(){return !device&&plan!=null&&"Overview".equals(tab)?plan.rewardDay(day()):day();}
+ boolean monthly(){return !device&&plan!=null&&plan.calendarMonth()&&"Overview".equals(tab);}
+ LocalDate start(){return Engine.cycleStart(anchor,periodDay());} LocalDate end(){return Engine.cycleEnd(start(),periodDay());}
  boolean access(){return CaptureMode.access(this);}
  void rememberScroll(){
   if(scroll!=null&&renderedPage!=null&&!restoringScroll)scrollPositions.putInt(renderedPage,scroll.getScrollY());
@@ -165,7 +169,54 @@ public class MainActivity extends Activity {
   slide=0;entrance=false;animating=false;fade=false;
   restoreScroll();
  }
- void period(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);Button prev=button("‹",v->{anchor=start().minusDays(1);slide=-1;draw();});prev.setContentDescription("Previous reward period");row.addView(prev,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView t=text(start().format(DateTimeFormatter.ofPattern("d MMM"))+" to "+end().format(DateTimeFormatter.ofPattern("d MMM yyyy")),15,INK,true);t.setGravity(Gravity.CENTER);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));Button next=button("›",v->{anchor=end().plusDays(1);slide=1;draw();});next.setContentDescription("Next reward period");row.addView(next,new LinearLayout.LayoutParams(dp(48),dp(48)));add(body,row);TextView mode=text(day()==0?"Calendar month" : "Statement period · closes on day "+day(),12,MUTED,false);mode.setGravity(Gravity.CENTER);add(body,mode);gap(body,16);}
+ void period(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);Button prev=button("‹",v->{anchor=start().minusDays(1);slide=-1;draw();});prev.setContentDescription("Previous reward period");row.addView(prev,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView t=text(start().format(DateTimeFormatter.ofPattern("d MMM"))+" to "+end().format(DateTimeFormatter.ofPattern("d MMM yyyy")),15,INK,true);t.setGravity(Gravity.CENTER);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));Button next=button("›",v->{anchor=end().plusDays(1);slide=1;draw();});next.setContentDescription("Next reward period");row.addView(next,new LinearLayout.LayoutParams(dp(48),dp(48)));add(body,row);TextView mode=text(periodLabel(),12,MUTED,false);mode.setGravity(Gravity.CENTER);add(body,mode);gap(body,16);}
+ String periodLabel(){
+  if(plan!=null&&plan.calendarMonth()&&day()!=0)return monthly()?"Cashback month · the bill closes on day "+day():"Bill period · closes on day "+day()+" · cashback counts by calendar month";
+  return day()==0?"Calendar month":"Statement period · closes on day "+day();
+ }
+ /** One row per paying tier: what it earned against its own ceiling, and how much spend is left. */
+ void milestones(Rewards.Totals t){
+  LinearLayout c=card(body,SURFACE);add(c,text("MILESTONES",11,MUTED,true));
+  String when=monthly()?"this month":"this period";
+  for(Rewards.Milestone m:t.milestones){
+   gap(c,12);
+   LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
+   head.addView(text(m.label,14,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+   LinearLayout.LayoutParams figure=new LinearLayout.LayoutParams(-2,-2);figure.setMarginStart(dp(10));
+   head.addView(text(m.capped()?reward(Math.max(0,m.earned))+" of "+reward(m.ceiling):reward(Math.max(0,m.earned)),14,INK,true),figure);
+   add(c,head);
+   if(m.capped()){
+    ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);
+    int filled=(int)Math.max(0,Math.min(1000,Math.max(0,m.earned)*1000/Math.max(1,m.ceiling)));
+    if(animating)Motion.fill(bar,filled);else bar.setProgress(filled);
+    bar.setProgressTintList(ColorStateList.valueOf(m.reached()?SUCCESS:SELECTED));bar.setProgressBackgroundTintList(ColorStateList.valueOf(TAB_BORDER));
+    LinearLayout.LayoutParams barLayout=new LinearLayout.LayoutParams(-1,-2);barLayout.topMargin=dp(6);c.addView(bar,barLayout);
+   }
+   String note=!m.capped()?"No cap "+when
+    :m.reached()?"Cap reached · more spend here earns nothing "+when
+    :reward(m.left())+" left · "+cash(m.spendLeft)+" more spend reaches the cap";
+   TextView detail=text(note,12,m.reached()?SUCCESS:MUTED,m.reached());detail.setPadding(0,dp(4),0,0);add(c,detail);
+  }
+ }
+ /** On a card counted by calendar month, the bill this month's dates fall in, which is what is paid. */
+ void bill(){
+  LocalDate billStart=Engine.cycleStart(anchor,day()),billEnd=Engine.cycleEnd(billStart,day());
+  Rewards.Totals b=Rewards.totals(store.all(),billStart,billEnd,plan);
+  LocalDate today=LocalDate.now(ZoneId.of("Asia/Kolkata"));
+  boolean open=!today.isBefore(billStart)&&!today.isAfter(billEnd);
+  DateTimeFormatter format=DateTimeFormatter.ofPattern("d MMM");
+  LinearLayout c=card(body,SURFACE);
+  LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);
+  LinearLayout words=column();
+  words.addView(text(open?"CURRENT BILL":"BILL",11,MUTED,true));
+  words.addView(text(billStart.format(format)+" to "+billEnd.format(format)+(open?" · so far":""),14,INK,false));
+  r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+  r.addView(text(cash(b.netSpend),18,INK,true));
+  add(c,r);
+  c.setForeground(ripple());
+  c.setOnClickListener(v->{anchor=billStart;go("Activity");});
+  c.setContentDescription((open?"Current bill, ":"Bill, ")+billStart.format(format)+" to "+billEnd.format(format)+", "+cash(b.netSpend)+". Tap to see its activity.");
+ }
  // The figures and every rate in the wording come from this card's reward plan. With
  // the HSBC Live+ preset they are Engine.totals' own numbers, which RewardsTest checks.
  void overview(){
@@ -176,13 +227,15 @@ public class MainActivity extends Activity {
   LinearLayout hero=card(body,card.accent);hero.setBackground(Palette.gradient(card.accent,dp(26)));add(hero,text((capped?"ACCELERATED ":"")+(plan.pointsUnit()?"REWARD POINTS":"CASHBACK")+" · ESTIMATE",11,ON_TILE,true));gap(hero,8);
   TextView amount=text(reward(headline),42,Color.WHITE,true);add(hero,amount);
   if(animating)Motion.countUp(amount,headline,this::reward);
-  add(hero,text(capped?"of "+reward(plan.capAmount)+" cap this period":"estimated for this period",14,Color.rgb(202,220,222),false));gap(hero,18);
+  add(hero,text(capped?"of "+reward(plan.capAmount)+" cap this "+(monthly()?"month":"period"):"estimated for this "+(monthly()?"month":"period"),14,Color.rgb(202,220,222),false));gap(hero,18);
   if(capped){ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);int filled=(int)Math.max(0,Math.min(1000,headline*1000/Math.max(1,plan.capAmount)));if(animating)Motion.fill(bar,filled);else bar.setProgress(filled);bar.setProgressTintList(ColorStateList.valueOf(ON_TILE));bar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(60,255,255,255)));add(hero,bar);gap(hero,12);}
   RewardPlan.Category single=plan.singleCappedRate();
   if(t.remainingSpend>=0&&single!=null)add(hero,text(cash(t.remainingSpend)+" eligible spend left at "+rate(single),17,ON_TILE,true));
   else if(t.remainingReward>=0)add(hero,text(reward(t.remainingReward)+" of the cap left this period",17,ON_TILE,true));
-  else add(hero,text(cash(t.netSpend)+" spent this period",17,ON_TILE,true));
-  LinearLayout info=card(body,SURFACE);add(info,text("THIS PERIOD",11,MUTED,true));gap(info,10);
+  else add(hero,text(cash(t.netSpend)+" spent this "+(monthly()?"month":"period"),17,ON_TILE,true));
+  if(plan.calendarMonth()&&day()!=0)bill();
+  if(t.hasMilestones())milestones(t);
+  LinearLayout info=card(body,SURFACE);add(info,text(monthly()?"THIS MONTH":"THIS PERIOD",11,MUTED,true));gap(info,10);
   for(Rewards.Line line:t.lines){
    if(line.paying)cashbackMetric(info,line.label,line.spend,line.reward);
    else metric(info,line.label,cash(line.spend));
@@ -354,7 +407,68 @@ public class MainActivity extends Activity {
   String theme=g.getString("theme","system");
   add(appearance,button("dark".equals(theme)?"Dark":"light".equals(theme)?"Light":"Follow the system",v->chooseTheme()));
   add(appearance,text(Palette.of(this,darkMode).dynamic?"Colours follow your wallpaper, as Android sets them.":"Colours follow the app's own scheme on this version of Android.",12,MUTED,false));
-
+  gap(appearance,10);
+  Switch sort=new Switch(this);sort.setText("Sort cards by spend");sort.setChecked(g.getBoolean(Cards.SORT_BY_SPEND,true));sort.setPadding(0,dp(10),0,dp(10));
+  sort.setOnCheckedChangeListener((view,checked)->g.edit().putBoolean(Cards.SORT_BY_SPEND,checked).apply());
+  add(appearance,sort);
+  add(appearance,text("Cards that spent most this period come first and cards at ₹0 go last. Turn it off to keep the order you set by pressing and holding a card.",12,MUTED,false));
+ }
+ /** The daily backup: a switch, the folder, how the last run went and the saved files. */
+ void dailyBackup(){
+  LinearLayout daily=card(body,SURFACE);add(daily,text("Daily backup",23,INK,true));gap(daily,8);
+  add(daily,text("Once a day, when you open the app, everything is saved to a folder you choose. The newest "+AutoBackup.KEEP+" days are kept and older daily files are removed. Backups you save by hand are never touched.",13,MUTED,false));
+  boolean hasFolder=Backups.folder(this)!=null;
+  Switch on=new Switch(this);on.setText("Back up every day");on.setChecked(g.getBoolean(Backups.ENABLED,false)&&hasFolder);on.setPadding(0,dp(10),0,dp(10));add(daily,on);
+  on.setOnCheckedChangeListener((view,checked)->{
+   if(checked&&Backups.folder(this)==null){on.setChecked(false);pendingBackupEnable=true;chooseBackupFolder();return;}
+   g.edit().putBoolean(Backups.ENABLED,checked).apply();
+   if(checked)backupNow(false);
+  });
+  String folder=hasFolder?Backups.folderName(this):"";
+  add(daily,text(hasFolder?"Folder: "+(folder.isEmpty()?"chosen":folder):"No folder chosen yet.",13,INK,false));
+  String error=g.getString(Backups.ERROR,"");long at=g.getLong(Backups.LAST_AT,0);
+  if(!error.isEmpty())add(daily,text("Last attempt failed: "+error,12,CORAL,false));
+  else if(at>0)add(daily,text("Last backup: "+DateTimeFormatter.ofPattern("d MMM, h:mm a",Locale.ENGLISH).format(Instant.ofEpochMilli(at).atZone(Backups.ZONE)),12,MUTED,false));
+  gap(daily,6);
+  add(daily,button(hasFolder?"Change folder":"Choose folder",v->{pendingBackupEnable=!hasFolder;chooseBackupFolder();}));
+  if(hasFolder)add(daily,button("Back up now",v->backupNow(true)));
+  if(!hasFolder)return;
+  LinearLayout saved=column();add(daily,saved);
+  final Context app=getApplicationContext();
+  HomeActivity.WORK.execute(()->{
+   List<Backups.Entry> entries=Backups.list(app);
+   runOnUiThread(()->{if(isFinishing()||isDestroyed()||!saved.isAttachedToWindow())return;showBackups(saved,entries);});
+  });
+ }
+ boolean pendingBackupEnable;
+ void chooseBackupFolder(){
+  Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+  try{startActivityForResult(pick,53);}catch(ActivityNotFoundException e){pendingBackupEnable=false;toast("This phone has no folder picker.");}
+ }
+ void showBackups(LinearLayout saved,List<Backups.Entry> entries){
+  saved.removeAllViews();gap(saved,12);
+  if(entries.isEmpty()){add(saved,text("No daily backups in this folder yet.",12,MUTED,false));return;}
+  add(saved,text("SAVED BACKUPS",12,MUTED,true));gap(saved,4);
+  DateTimeFormatter day=DateTimeFormatter.ofPattern("EEE d MMM yyyy",Locale.ENGLISH);
+  for(Backups.Entry entry:entries){
+   LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(0,dp(4),0,dp(4));
+   LinearLayout words=column();
+   words.addView(text(day.format(AutoBackup.day(entry.name)),14,INK,true));
+   words.addView(text(entry.size>0?String.format(Locale.ENGLISH,"%.1f KB",entry.size/1024d):entry.name,12,MUTED,false));
+   line.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+   Button restore=button("Restore",v->new AlertDialog.Builder(this).setTitle("Restore "+day.format(AutoBackup.day(entry.name))+"?")
+    .setMessage("This replaces every card on this phone, with its transactions, merchant mappings, reward plan and settings, by what this backup holds. Anything added since is lost. Capture stays off until you turn it on again.")
+    .setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->{try{restoreFrom(entry.uri);}catch(Exception e){toast("Could not restore: "+e.getMessage());}}).show());
+   line.addView(restore,new LinearLayout.LayoutParams(-2,dp(44)));
+   saved.addView(line,new LinearLayout.LayoutParams(-1,-2));
+  }
+ }
+ void backupNow(boolean asked){
+  final Context app=getApplicationContext();
+  HomeActivity.WORK.execute(()->{
+   boolean written=Backups.run(app,asked);
+   runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(asked)toast(written?"Backed up":"Backup failed: "+Cards.global(app).getString(Backups.ERROR,""));draw();});
+  });
  }
  // One card's own settings. What the device holds once (capture, the SMS app, the theme)
  // is in deviceSettings() below, reached from the card grid.
@@ -424,6 +538,7 @@ public class MainActivity extends Activity {
   add(everything,text("One file holding every card, its transactions and payments, its merchant mappings, its reward plan and its settings. Restore it after reinstalling and the app is as it was. Backups hold financial data, so keep them privately.",13,MUTED,false));
   add(everything,button("Back up everything",v->backupEverything()));
   add(everything,button("Restore everything",v->restoreEverything()));
+  dailyBackup();
   LinearLayout about=card(body,SURFACE);add(about,text("About",23,INK,true));gap(about,8);
   add(about,text("Cards Ledger "+appVersion()+"\nTrack spending and rewards across your credit cards. Independent, and not affiliated with any bank.\n\nEach card keeps its own ledger, merchant mappings and reward plan on this phone. The app has no internet permission.",13,MUTED,false));
  }
@@ -548,6 +663,21 @@ public class MainActivity extends Activity {
  }
  /** Leaving a card slides back toward the grid. */
  @Override public void finish(){super.finish();overridePendingTransition(R.anim.enter_back,R.anim.exit_back);}
+ /** Replaces everything on the phone by a whole-app backup, then reopens the grid. */
+ void restoreFrom(Uri uri)throws Exception{
+  ByteArrayOutputStream buffer=new ByteArrayOutputStream();
+  try(InputStream in=getContentResolver().openInputStream(uri)){
+   if(in==null)throw new Exception("The file could not be opened");
+   byte[] chunk=new byte[8192];int n;
+   while((n=in.read(chunk))!=-1){buffer.write(chunk,0,n);if(buffer.size()>40_000_000)throw new Exception("File too large");}
+  }
+  Vault.Snapshot snapshot=Vault.decode(buffer.toString("UTF-8"));
+  Cards.apply(this,snapshot);
+  HomeActivity.TILES.clear();
+  toast("Restored "+snapshot.cards.size()+(snapshot.cards.size()==1?" card":" cards")+" and "+snapshot.rowCount()+" entries. Turn capture on again.");
+  startActivity(new Intent(this,HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+  finish();
+ }
  // The whole device in one file, so an uninstall is recoverable.
  void backupEverything(){
   startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE)
@@ -569,17 +699,17 @@ public class MainActivity extends Activity {
    try(OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(text.getBytes(StandardCharsets.UTF_8));}
    toast("Everything backed up");return;
   }
-  if(req==52){
-   ByteArrayOutputStream buffer=new ByteArrayOutputStream();
-   try(InputStream in=getContentResolver().openInputStream(data.getData())){
-    byte[] chunk=new byte[8192];int n;
-    while((n=in.read(chunk))!=-1){buffer.write(chunk,0,n);if(buffer.size()>40_000_000)throw new Exception("File too large");}
-   }
-   Vault.Snapshot snapshot=Vault.decode(buffer.toString("UTF-8"));
-   Cards.apply(this,snapshot);
-   toast("Restored "+snapshot.cards.size()+(snapshot.cards.size()==1?" card":" cards")+" and "+snapshot.rowCount()+" entries. Turn capture on again.");
-   startActivity(new Intent(this,HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
-   finish();return;
+  if(req==52){restoreFrom(data.getData());return;}
+  if(req==53){
+   Uri tree=data.getData();
+   getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+   Uri previous=Backups.folder(this);
+   if(previous!=null&&!previous.equals(tree))try{getContentResolver().releasePersistableUriPermission(previous,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}
+   SharedPreferences.Editor change=g.edit().putString(Backups.FOLDER,tree.toString()).remove(Backups.ERROR).remove(Backups.LAST_DAY);
+   if(pendingBackupEnable)change.putBoolean(Backups.ENABLED,true);
+   pendingBackupEnable=false;change.apply();
+   if(g.getBoolean(Backups.ENABLED,false))backupNow(false);else draw();
+   return;
   }
   if(req==41){JSONObject o=new JSONObject();o.put("format","cards-ledger-card-v1");o.put("last4",p.getString("last4",""));o.put("day",day());o.put("cap",cap());o.put("periodSet",p.getBoolean("periodSet",false));o.put("myntra",p.getBoolean("myntra",false));o.put("transactions",store.exportRows());try(OutputStream s=getContentResolver().openOutputStream(data.getData())){s.write(o.toString(2).getBytes(StandardCharsets.UTF_8));}toast("Backup exported");}
   else if(req==42){if(!store.all().isEmpty())throw new Exception("Ledger must be empty");ByteArrayOutputStream buffer=new ByteArrayOutputStream();try(InputStream in=getContentResolver().openInputStream(data.getData())){byte[] chunk=new byte[8192];int n;while((n=in.read(chunk))!=-1){buffer.write(chunk,0,n);if(buffer.size()>10_000_000)throw new Exception("File too large");}}JSONObject o=new JSONObject(buffer.toString("UTF-8"));String format=o.getString("format");if(!format.equals("cards-ledger-card-v1")&&!format.equals("liveplus-ledger-v1"))throw new Exception("This is not a card backup");JSONArray a=o.getJSONArray("transactions");if(a.length()>20000)throw new Exception("Too many rows");String four=o.getString("last4");int close=o.getInt("day");long max=o.getLong("cap");if(!four.matches("[0-9]{4}")||close<0||close>31||max<=0||max>10000000L)throw new Exception("Invalid settings");

@@ -39,9 +39,11 @@ public class HomeActivity extends Activity {
  static void forget(int cardId){if(cardId>0)TILES.remove(cardId);}
  /** The card's figures for the statement period running today. */
  static Rewards.Totals compute(Context context,CardBook.Card card){
-  int statementDay=Cards.prefs(context,card.id).getInt("day",0);
-  LocalDate start=Engine.cycleStart(LocalDate.now(ZoneId.of("Asia/Kolkata")),statementDay),end=Engine.cycleEnd(start,statementDay);
-  try(Store store=Cards.store(context,card.id)){return Rewards.totals(store.all(),start,end,Cards.plan(context,card.id));}
+  // The tile follows the plan's cashback period, the calendar month for a card counted that way.
+  RewardPlan plan=Cards.plan(context,card.id);
+  int day=plan.rewardDay(Cards.prefs(context,card.id).getInt("day",0));
+  LocalDate start=Engine.cycleStart(LocalDate.now(ZoneId.of("Asia/Kolkata")),day),end=Engine.cycleEnd(start,day);
+  try(Store store=Cards.store(context,card.id)){return Rewards.totals(store.all(),start,end,plan);}
  }
  static String signature(Rewards.Totals t){return t.netSpend+"|"+t.reward+"|"+t.cappedReward+"|"+t.review+"|"+t.reversed+"|"+t.totalSpend;}
  void refresh(){
@@ -79,6 +81,9 @@ public class HomeActivity extends Activity {
   if(Build.VERSION.SDK_INT>=33)registerReceiver(changed,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changed,filter);
   if(darkMode!=Palette.dark(this,g.getString("theme","system"))){recreate();return;}
   draw();
+  // The daily backup runs when the app is opened, after the grid's own figures.
+  final Context app=getApplicationContext();
+  WORK.execute(()->Backups.runIfDue(app));
  }
  @Override public void onPause(){unregisterReceiver(changed);super.onPause();}
 
@@ -110,8 +115,15 @@ public class HomeActivity extends Activity {
  void toast(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
  String cash(long paise){return java.text.NumberFormat.getCurrencyInstance(new Locale("en","IN")).format(paise/100d);}
 
+ /** The tiles on screen by card id, so a redraw can slide each one from where it was. */
+ Map<Integer,View> tileViews=new HashMap<>();
+ /** Each tile's place within the grid: its left and top relative to the grid, not the screen. */
+ static int[] place(View tile){View row=(View)tile.getParent();return new int[]{row.getLeft()+tile.getLeft(),row.getTop()+tile.getTop()};}
  void draw(){
   CardBook book=Cards.book(this);
+  final Map<Integer,int[]> before=new HashMap<>();
+  if(!entrance)for(Map.Entry<Integer,View> tile:tileViews.entrySet())if(tile.getValue().getParent()!=null)before.put(tile.getKey(),place(tile.getValue()));
+  tileViews=new HashMap<>();
   // The grid scrolls beneath the Recent pill, which floats in the bottom corner.
   FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(BG);
   root=column();root.setPadding(dp(20),dp(12),dp(20),0);
@@ -145,7 +157,7 @@ public class HomeActivity extends Activity {
    else if(y>oldY+dp(4))collapsePill(true);
   });
   if(book.isEmpty())welcome();
-  grid(book);
+  grid(book,before);
   refresh();
   if(entrance){
    // Each tile rises in after the one before it, reading across the grid.
@@ -168,9 +180,21 @@ public class HomeActivity extends Activity {
   LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);layout.bottomMargin=dp(14);
   body.addView(c,layout);
  }
- void grid(CardBook book){
+ void grid(CardBook book,final Map<Integer,int[]> before){
+  // With sorting on, the cards that spent most this period lead and the ones at zero sit last;
+  // cards that spent the same keep their hand-chosen order.
+  List<CardBook.Card> cards=book.cards();
+  if(g.getBoolean(Cards.SORT_BY_SPEND,true)){
+   Map<Integer,Long> spend=new HashMap<>();
+   for(CardBook.Card card:cards){
+    Rewards.Totals totals=TILES.get(card.id);
+    if(totals==null){totals=compute(this,card);TILES.put(card.id,totals);}
+    spend.put(card.id,totals.netSpend);
+   }
+   cards=CardBook.bySpend(cards,spend);
+  }
   List<View> tiles=new ArrayList<>();
-  for(CardBook.Card card:book.cards())tiles.add(tile(card));
+  for(CardBook.Card card:cards){View tile=tile(card);tileViews.put(card.id,tile);tiles.add(tile);}
   tiles.add(addTile(book));
   final List<LinearLayout> rows=new ArrayList<>();
   for(int i=0;i<tiles.size();i+=2){
@@ -188,14 +212,32 @@ public class HomeActivity extends Activity {
   // Then every row takes the tallest row's height, before anything is drawn, so the whole grid
   // keeps one tile size even when one card has more to show.
   body.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+   int passes;
    public boolean onPreDraw(){
-    body.getViewTreeObserver().removeOnPreDrawListener(this);
     int tallest=0;for(LinearLayout row:rows)tallest=Math.max(tallest,row.getHeight());
     boolean changed=false;
     for(LinearLayout row:rows)if(row.getHeight()!=tallest){ViewGroup.LayoutParams layout=row.getLayoutParams();layout.height=tallest;row.setLayoutParams(layout);changed=true;}
-    return !changed;
+    // Skip this frame and lay out again until the rows agree; a few passes always settle it.
+    if(changed&&++passes<4)return false;
+    body.getViewTreeObserver().removeOnPreDrawListener(this);
+    slide(before);
+    return true;
    }
   });
+ }
+ /**
+  * Tiles whose place changed glide from the old place to the new one, so a card climbing past
+  * another as its spend grows is seen moving rather than jumping.
+  */
+ void slide(Map<Integer,int[]> before){
+  if(before.isEmpty()||!Motion.on())return;
+  for(Map.Entry<Integer,View> entry:tileViews.entrySet()){
+   int[] was=before.get(entry.getKey());if(was==null)continue;
+   View tile=entry.getValue();int[] now=place(tile);
+   if(was[0]==now[0]&&was[1]==now[1])continue;
+   tile.setTranslationX(was[0]-now[0]);tile.setTranslationY(was[1]-now[1]);
+   tile.animate().translationX(0f).translationY(0f).setStartDelay(0).setDuration(Motion.LONG).setInterpolator(Motion.SETTLE).start();
+  }
  }
  /** The width inside a tile, for fitting its figures to one line. */
  int tileTextWidth(){return (getResources().getDisplayMetrics().widthPixels-dp(40)-dp(12))/2-dp(32);}
@@ -268,7 +310,7 @@ public class HomeActivity extends Activity {
   TextView issuer=text(card.issuer+(four.isEmpty()?"":"  ···· "+four),12,Color.rgb(202,220,222),false);fit(issuer,width,11);add(tile,issuer);
   gap(tile,8);
   TextView spent=text(cash(totals.netSpend),24,Color.WHITE,true);fit(spent,width,16);add(tile,spent);
-  TextView spentLabel=text(totals.reversed>0?"net, after "+cash(totals.reversed)+" credited":"spent this period",11,Color.rgb(202,220,222),false);fit(spentLabel,width,9);add(tile,spentLabel);
+  TextView spentLabel=text(totals.reversed>0?"net, after "+cash(totals.reversed)+" credited":plan.calendarMonth()?"spent this month":"spent this period",11,Color.rgb(202,220,222),false);fit(spentLabel,width,9);add(tile,spentLabel);
   gap(tile,6);
   TextView reward=text(capped?earnedText+" of "+(plan.pointsUnit()?plan.capAmount+" pts":cash(plan.capAmount)):earnedText+" earned",13,ON_TILE,true);fit(reward,width,10);add(tile,reward);
   if(capped){

@@ -3,6 +3,24 @@
 All notable changes to Cards Ledger are recorded here. The project follows
 [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **Daily backup**: once a day, when the app opens, everything is saved to a folder you choose. The
+  newest seven daily files are kept; backups saved by hand are never removed. Settings lists the
+  saved files with a Restore button for each, and **Back up now**. No new permission.
+- **Milestones** on a card's Overview: each tier with a ceiling shows what it has earned, what is
+  left and how much more spend reaches the cap.
+- **Cashback period** in the reward plan: the statement period, or the calendar month for cards
+  that count cashback from the 1st while the bill closes mid-month. Overview then follows the
+  month and shows a **Current bill** card; Activity follows the bill. PhonePe HDFC Ultimo uses the
+  calendar month.
+- **Swiggy HDFC Ornge** preset: 5% on Swiggy and online spends, capped at ₹1,500 a month, and 1%
+  elsewhere, capped at ₹1,000. The earlier preset is now **Swiggy HDFC (original)**.
+- **Sort cards by spend**, on by default: cards that spent most this period lead the grid and
+  cards at ₹0 sit last. Tiles glide to their new places. Turn it off in Settings.
+
 ## 1.1.0
 
 ### Added

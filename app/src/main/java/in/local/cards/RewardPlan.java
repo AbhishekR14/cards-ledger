@@ -15,6 +15,8 @@ import java.util.*;
 public final class RewardPlan {
  public static final String UNIT_CASHBACK="cashback",UNIT_POINTS="points";
  public static final String CAP_REWARD="reward",CAP_SPEND="spend",CAP_NONE="none";
+ /** When the plan's tiers and caps reset: with the card's statement, or on the 1st of each month. */
+ public static final String PERIOD_STATEMENT="statement",PERIOD_CALENDAR="calendar";
  public static final String UNKNOWN="Needs category";
  public static final int MAX_CATEGORIES=24,MAX_RATE_BPS=10000;
  public static final long MAX_CAP=1000000000L,MAX_BLOCK=1000000000L,MAX_POINTS=1000000L;
@@ -48,15 +50,28 @@ public final class RewardPlan {
   String bucket(){return rateBps+"/"+points+"/"+blockPaise+"/"+(capped?"c":"u")+"/"+(round?"r":"f")+"/"+ceiling;}
  }
 
- public final String id,name,unit,capBasis;
+ public final String id,name,unit,capBasis,period;
  public final long capAmount,pointValuePaise;
  public final List<Category> categories;
 
+ /** A plan whose period is its preset's own (see {@link #defaultPeriod}). */
  public RewardPlan(String id,String name,String unit,String capBasis,long capAmount,long pointValuePaise,List<Category> categories){
-  this.id=id;this.name=name;this.unit=unit;this.capBasis=capBasis;this.capAmount=capAmount;
+  this(id,name,unit,capBasis,capAmount,pointValuePaise,categories,defaultPeriod(id));
+ }
+ public RewardPlan(String id,String name,String unit,String capBasis,long capAmount,long pointValuePaise,List<Category> categories,String period){
+  this.id=id;this.name=name;this.unit=unit;this.capBasis=capBasis;this.capAmount=capAmount;this.period=period;
   this.pointValuePaise=pointValuePaise;this.categories=Collections.unmodifiableList(new ArrayList<>(categories));
   validate();
  }
+ /**
+  * PhonePe HDFC Ultimo counts its cashback per calendar month while its bill closes mid-month, so
+  * its plan resets on the 1st. Every other plan follows the card's statement. A plan saved before
+  * this setting existed takes this default too, so an existing Ultimo card switches by itself.
+  */
+ public static String defaultPeriod(String id){return "hdfc-phonepe-ultimo".equals(id)?PERIOD_CALENDAR:PERIOD_STATEMENT;}
+ public boolean calendarMonth(){return PERIOD_CALENDAR.equals(period);}
+ /** The day the reward period closes on: 0, the calendar month, or the card's statement day. */
+ public int rewardDay(int statementDay){return calendarMonth()?0:statementDay;}
  private void validate(){
   if(empty(id)||id.length()>40)throw new IllegalArgumentException("Give the plan an id of up to 40 characters.");
   if(empty(name)||name.length()>40)throw new IllegalArgumentException("Give the plan a name of up to 40 characters.");
@@ -64,6 +79,7 @@ public final class RewardPlan {
   if(!CAP_REWARD.equals(capBasis)&&!CAP_SPEND.equals(capBasis)&&!CAP_NONE.equals(capBasis))throw new IllegalArgumentException("Cap basis must be reward, spend or none.");
   if(capAmount<0||capAmount>MAX_CAP)throw new IllegalArgumentException("Enter a cap from ₹0 up to ₹1,00,00,000.");
   if(pointValuePaise<0||pointValuePaise>MAX_CAP)throw new IllegalArgumentException("Enter a realistic value for one point.");
+  if(!PERIOD_STATEMENT.equals(period)&&!PERIOD_CALENDAR.equals(period))throw new IllegalArgumentException("The cashback period must be statement or calendar.");
   if(categories.isEmpty())throw new IllegalArgumentException("Add at least one reward category.");
   if(categories.size()>MAX_CATEGORIES)throw new IllegalArgumentException("A plan holds up to "+MAX_CATEGORIES+" categories.");
   Set<String> names=new HashSet<>();
@@ -108,9 +124,11 @@ public final class RewardPlan {
   return found;
  }
  public RewardPlan withCap(long amount){
-  return new RewardPlan(id,name,unit,CAP_NONE.equals(capBasis)&&amount>0?CAP_REWARD:capBasis,amount,pointValuePaise,categories);
+  return new RewardPlan(id,name,unit,CAP_NONE.equals(capBasis)&&amount>0?CAP_REWARD:capBasis,amount,pointValuePaise,categories,period);
  }
- public RewardPlan withName(String newName){return new RewardPlan(id,newName,unit,capBasis,capAmount,pointValuePaise,categories);}
+ public RewardPlan withName(String newName){return new RewardPlan(id,newName,unit,capBasis,capAmount,pointValuePaise,categories,period);}
+ public RewardPlan withPeriod(String newPeriod){return new RewardPlan(id,name,unit,capBasis,capAmount,pointValuePaise,categories,newPeriod);}
+ public RewardPlan withCategories(List<Category> newCategories){return new RewardPlan(id,name,unit,capBasis,capAmount,pointValuePaise,newCategories,period);}
  public boolean pointsUnit(){return UNIT_POINTS.equals(unit);}
  /**
   * True when this plan's categories are still Engine's, in Engine's order, so the built-in
@@ -167,6 +185,7 @@ public final class RewardPlan {
   Map<String,Object> cap=new LinkedHashMap<>();
   cap.put("basis",capBasis);cap.put("amountPaise",capAmount);
   out.put("cap",cap);
+  out.put("period",period);
   List<Object> rows=new ArrayList<>();
   for(Category category:categories){
    Map<String,Object> row=new LinkedHashMap<>();
@@ -209,13 +228,15 @@ public final class RewardPlan {
   Map<String,Object> cap=Json.child(source,"cap");
   long amount=Json.number(cap,"amountPaise",0);
   String basis=Json.text(cap,"basis",amount>0?CAP_REWARD:CAP_NONE);
+  String id=Json.text(source,"id","custom");
   return new RewardPlan(
-   Json.text(source,"id","custom"),
+   id,
    Json.text(source,"name","Custom plan"),
    Json.text(source,"unit",UNIT_CASHBACK),
    basis,amount,
    Json.number(source,"pointValuePaise",0),
-   categories);
+   categories,
+   Json.text(source,"period",defaultPeriod(id)));
  }
  /** Reads a stored plan, falling back to a preset when nothing valid is saved. */
  public static RewardPlan read(String text,RewardPlan fallback){
@@ -279,10 +300,23 @@ public final class RewardPlan {
    percent(EXCLUDED,0,0,"petrol","fuel","rent payment","Indian Oil","IndianOil","BPCL","HPCL")));
  }
  public static RewardPlan swiggyHdfc(){
-  return new RewardPlan("hdfc-swiggy","Swiggy HDFC",UNIT_CASHBACK,CAP_NONE,0,0,Arrays.asList(
+  return new RewardPlan("hdfc-swiggy","Swiggy HDFC (original)",UNIT_CASHBACK,CAP_NONE,0,0,Arrays.asList(
    percent("Swiggy app",1000,150000,"Swiggy","Instamart","Swiggy Instamart","Dineout","Swiggy Dineout","Swiggy Genie"),
    percent("Online spends",500,150000),
    percent("Other spends",100,0),
+   percent(EXCLUDED,0,0,"petrol","fuel","rent payment")));
+ }
+/**
+  * Swiggy HDFC Ornge: 5% on Swiggy and online spends under one ₹1,500 cap, 1% on the rest up to
+  * ₹1,000. The first three categories keep the original Swiggy HDFC plan's numbering, so a card
+  * moved onto this plan keeps every purchase in the right tier. Swiggy and online share a rate,
+  * rounding and ceiling, so they form one bucket and that ₹1,500 ceiling covers both together.
+  */
+ public static RewardPlan swiggyHdfcOrnge(){
+  return new RewardPlan("hdfc-swiggy-ornge","Swiggy HDFC Ornge",UNIT_CASHBACK,CAP_NONE,0,0,Arrays.asList(
+   percent("Swiggy app",500,150000,"Swiggy","Instamart","Swiggy Instamart","Dineout","Swiggy Dineout","Swiggy Genie"),
+   percent("Online spends",500,150000,"Amazon","Flipkart","Myntra","Zomato","Uber","Nykaa","Ajio","BookMyShow","Zepto","Blinkit"),
+   percent("Other spends",100,100000),
    percent(EXCLUDED,0,0,"petrol","fuel","rent payment")));
  }
  public static RewardPlan phonePeHdfcUltimo(){
@@ -324,7 +358,7 @@ public final class RewardPlan {
    points("Excluded: fuel, rent, utilities",0,0,"petrol","fuel","rent payment")));
  }
  public static List<RewardPlan> presets(){
-  return Arrays.asList(hsbcLivePlus(),amazonPayIcici(),swiggyHdfc(),phonePeHdfcUltimo(),axisNeo(),
+  return Arrays.asList(hsbcLivePlus(),amazonPayIcici(),swiggyHdfcOrnge(),swiggyHdfc(),phonePeHdfcUltimo(),axisNeo(),
    idfcFirstMillennia(),scapiaFederal(),regaliaGoldHdfc(),indusIndTiger(),
    acceleratedCashback(),flatCashback(),rewardPoints());
  }

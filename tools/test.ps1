@@ -31,6 +31,7 @@ $sources = @(
   (Join-Path $repoRoot 'app/src/main/java/in/local/cards/Credits.java'),
   (Join-Path $repoRoot 'app/src/main/java/in/local/cards/Vault.java'),
   (Join-Path $repoRoot 'app/src/main/java/in/local/cards/Recent.java'),
+  (Join-Path $repoRoot 'app/src/main/java/in/local/cards/AutoBackup.java'),
   (Join-Path $repoRoot 'tests/JsonTest.java'),
   (Join-Path $repoRoot 'tests/RewardPlanTest.java'),
   (Join-Path $repoRoot 'tests/RewardsTest.java'),
@@ -39,6 +40,7 @@ $sources = @(
   (Join-Path $repoRoot 'tests/CreditsTest.java'),
   (Join-Path $repoRoot 'tests/VaultTest.java'),
   (Join-Path $repoRoot 'tests/RecentTest.java'),
+  (Join-Path $repoRoot 'tests/AutoBackupTest.java'),
   (Join-Path $repoRoot 'tests/MultiCardTest.java')
 )
 & $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -d $OutputDirectory @sources

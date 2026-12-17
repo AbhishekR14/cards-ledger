@@ -20,6 +20,11 @@ credits, and the reward it earned against its cap. A dot means something is wait
 Tap a tile to open the card; press and hold to rename, recolour, reorder or remove it. Every tile
 is the same size: when one card has more to show, the whole grid grows to match it.
 
+The grid is sorted by spend: cards that spent most this period come first, and cards at ₹0 sit at
+the bottom. When a card's spend overtakes another's, the tiles glide into their new places. Cards
+that spent the same keep the order you set. Turn **Sort cards by spend** off in Settings to keep
+your own order all the time.
+
 **Recent**, the pill in the bottom corner of the home screen, lists every card's transactions in one
 timeline, newest first and grouped by day, with each row marked in its card's colour. Filter it to
 **Needs review** or **Credits**, and use **Show older** to go further back than the last 30 days.
@@ -30,7 +35,7 @@ round button while you scroll down the grid and opens out again when you scroll 
 
 | Tab | What it holds |
 | --- | --- |
-| **Overview** | The period's estimated reward, progress against the cap, spend by reward tier, credits and net spend |
+| **Overview** | The period's estimated reward, progress against the cap, milestones for each capped tier, spend by reward tier, credits and net spend |
 | **Activity** | Every purchase, refund and credit in the period, with the controls to add, paste and review them |
 | **Settings** | The card's digits, statement day, cap, reward plan, capture toggle, merchant mappings and backup |
 
@@ -38,12 +43,13 @@ Swipe left and right to move between tabs. Swiping right from Overview returns t
 arrows beside the dates to step through statement periods.
 
 **Settings** on the home screen holds what belongs to the phone rather than to one card: automatic
-capture and its permission, the theme, and the whole-app backup.
+capture and its permission, the theme, sorting, the whole-app backup and the daily backup.
 
 | Each card keeps | The phone keeps |
 | --- | --- |
 | Transactions, refunds and credits | Capture on or off, and its SMS permission |
-| Merchant mappings | The theme |
+| Merchant mappings | The theme and sort by spend |
+| | The daily backup folder |
 | Last four digits, statement day and cap | |
 | Its reward plan | |
 
@@ -122,6 +128,29 @@ Open a card, then **Settings → Reward plan**.
 Removing a category moves the ones after it up a place, and existing purchases and mappings follow
 them. Purchases in the removed category return to *Needs category*.
 
+### Milestones
+
+When a tier has a ceiling, Overview shows a **Milestones** card with one bar per tier: the cashback
+earned so far against the ceiling, how much is left, and how much more spend at that rate reaches it.
+For example, on Swiggy HDFC Ornge after ₹12,000 of Swiggy and online spend, the 5% tier reads
+"₹600 of ₹1,500" and "₹900 left · ₹18,000 more spend reaches the cap". Categories that share a rate
+and a ceiling count toward one milestone. A tier with no ceiling shows its earnings with no bar.
+
+### Cashback period
+
+Most cards count rewards over the statement period. Some count by **calendar month** while the bill
+still closes mid-month: PhonePe HDFC Ultimo counts cashback from the 1st to the month's last day,
+and its bill closes on the 14th. Choose this under **Edit reward plan → Change cashback period**.
+
+With a calendar-month plan:
+
+- **Overview**, its milestones and the home tile follow the calendar month.
+- **Activity** follows the bill, from the day after the statement day to the statement day.
+- Overview also shows a **Current bill** card with the bill's dates and its net spend. Tap it to
+  open that bill in Activity.
+
+The PhonePe HDFC Ultimo preset uses the calendar month; every other preset follows the statement.
+
 ### Plans as JSON
 
 **Settings → Reward plan → Plan as JSON** copies a plan out or pastes one in. The HSBC Live+ preset:
@@ -168,8 +197,9 @@ preset as a starting point and check it against your statement.
 | --- | --- | --- |
 | **HSBC Live+** | 10% on dining, groceries, shopping and utilities, sharing a ₹1,200 monthly cashback cap; 1.5% on other eligible spend | Amazon, Flipkart and Myntra earn the 1.5% base rate. Fuel, international spend and several merchant codes are excluded. |
 | **Amazon Pay ICICI** | 5% on Amazon, 2% at Amazon Pay partners, 1% elsewhere, no cap | The 5% rate is for Prime members; change it to 3% otherwise. Fuel, rent, EMIs and wallet loads are excluded. |
-| **Swiggy HDFC** | 10% on the Swiggy app, capped at ₹1,500 a month; 5% online, capped at ₹1,500; 1% elsewhere | This is the BLCK variant. The Ornge variant pays 5% on Swiggy. Swiggy transactions need ₹249 or more for 10%. |
-| **PhonePe HDFC Ultimo** | 10% on PhonePe bills and recharges, capped at ₹1,000; 5% at select online brands, capped at ₹500; 1% on UPI scan and pay, capped at ₹500 | Check the per-tier caps against your card's current terms. |
+| **Swiggy HDFC Ornge** | 5% on the Swiggy app and online spends together, capped at ₹1,500 a month; 1% elsewhere, capped at ₹1,000 | Uses the same category numbers as the original preset, so a card can switch between them without recategorising. |
+| **Swiggy HDFC (original)** | 10% on the Swiggy app, capped at ₹1,500 a month; 5% online, capped at ₹1,500; 1% elsewhere | This is the BLCK variant. Swiggy transactions need ₹249 or more for 10%. |
+| **PhonePe HDFC Ultimo** | 10% on PhonePe bills and recharges, capped at ₹1,000; 5% at select online brands, capped at ₹500; 1% on UPI scan and pay, capped at ₹500 | Cashback counts by calendar month while the bill closes on the statement day. Check the per-tier caps against your card's current terms. |
 | **Axis NEO** | 1 point per ₹200, worth ₹0.20; fuel, rent and utilities earn nothing | Most of this card's value comes from checkout discounts, which never appear as rewards. |
 | **IDFC FIRST Millennia** | 3 points per ₹200; 10 per ₹200 above ₹20,000 of monthly spend and on your birthday; 1 per ₹200 on FASTag and railways; a point is worth ₹0.25 | The ₹20,000 threshold is not applied automatically: move those purchases into the accelerated category yourself. |
 | **Scapia Federal** | 20 coins per ₹100 on Scapia travel bookings, 10 on everyday spend, 5 on UPI; 5 coins make ₹1 | Only the RuPay variant can be linked to UPI. Utilities and insurance earn nothing. |
@@ -230,3 +260,24 @@ the app is exactly as it was. Capture stays off after a restore until you turn i
 one-card backup restores into an empty card.
 
 Backups are plain JSON and contain financial data. Keep them somewhere private.
+
+### Daily backup
+
+Home → **Settings → Daily backup** saves everything to a folder you choose, once a day, when you
+open the app. Turn on **Back up every day** and pick a folder; a folder outside the app's own
+storage, such as Documents, survives an uninstall.
+
+- Each day's file is named `cards-ledger-auto-YYYY-MM-DD.json` and holds the same as **Back up
+  everything**.
+- The newest seven are kept. Older daily files are deleted; files with any other name, including
+  backups you saved by hand, are never touched.
+- Opening the app twice in a day writes one file. Days you do not open the app are skipped, so the
+  seven files can span more than a week.
+- The backup needs no extra permission and nothing runs in the background.
+- **Back up now** writes today's file straight away. The saved backups are listed below it, each with
+  **Restore**, which works like **Restore everything**.
+- If a backup fails, for example because the folder was removed, the reason shows in red. Choose
+  the folder again to fix it.
+
+After a reinstall, Android no longer lets the app into the old folder. Restore the newest file with
+**Restore everything**, then choose the folder again.

@@ -91,7 +91,7 @@ public class RewardPlanTest {
    "the longest listed merchant wins");
 
   // Every preset must survive validation and a round trip.
-  check(RewardPlan.presets().size()==12,"all twelve presets are offered");
+  check(RewardPlan.presets().size()==13,"all thirteen presets are offered");
   check(RewardPlan.scapiaFederal().pointValuePaise==20,"a Scapia coin is worth 20 paise");
   check(RewardPlan.scapiaFederal().suggest("SCAPIA TRAVEL")==1,"a Scapia booking lands in the travel category");
   check(RewardPlan.regaliaGoldHdfc().suggest("NYKAA FASHION")==1,"a Regalia partner brand lands in the 5X category");
@@ -117,6 +117,23 @@ public class RewardPlanTest {
   StringBuilder many=new StringBuilder("{\"categories\":[");
   for(int i=0;i<RewardPlan.MAX_CATEGORIES+1;i++)many.append(i>0?",":"").append("{\"name\":\"C").append(i).append("\",\"rateBps\":100}");
   rejects(many.append("]}").toString(),"more categories than a plan holds");
+  // Swiggy HDFC Ornge keeps the original plan's numbering, so a card can move onto it.
+  RewardPlan ornge=RewardPlan.swiggyHdfcOrnge(),original=RewardPlan.swiggyHdfc();
+  for(int i=1;i<=3;i++)check(Engine.key(ornge.category(i).name).equals(Engine.key(original.category(i).name)),"Ornge category "+i+" matches the original plan's");
+  check(ornge.category(1).rateBps==500&&ornge.category(2).rateBps==500&&ornge.category(3).rateBps==100,"Ornge pays 5% on Swiggy and online and 1% on the rest");
+  check(ornge.category(1).ceiling==150000&&ornge.category(3).ceiling==100000,"Ornge caps 5% at ₹1,500 and 1% at ₹1,000");
+  check(ornge.suggest("SWIGGY INSTAMART")==1&&ornge.suggest("FLIPKART INTERNET")==2,"Swiggy and online merchants land in their tiers");
+
+  // The cashback period: PhonePe Ultimo resets on the 1st, everything else with the statement.
+  check(RewardPlan.phonePeHdfcUltimo().calendarMonth(),"PhonePe Ultimo counts by calendar month");
+  check(!ornge.calendarMonth()&&!RewardPlan.hsbcLivePlus().calendarMonth(),"other presets follow the statement");
+  check(RewardPlan.phonePeHdfcUltimo().rewardDay(14)==0&&ornge.rewardDay(14)==14,"the reward day is 0 for a calendar month, else the statement day");
+  String oldUltimo=RewardPlan.phonePeHdfcUltimo().toJson().replace(",\"period\":\"calendar\"","");
+  check(!oldUltimo.contains("period")&&RewardPlan.fromJson(oldUltimo).calendarMonth(),"an Ultimo plan saved before the setting existed reads as calendar month");
+  check(!RewardPlan.fromJson(RewardPlan.phonePeHdfcUltimo().withPeriod(RewardPlan.PERIOD_STATEMENT).toJson()).calendarMonth(),"a chosen statement period survives a round trip");
+  check(RewardPlan.fromJson(ornge.withPeriod(RewardPlan.PERIOD_CALENDAR).toJson()).calendarMonth(),"any plan can be set to a calendar month");
+  check(ornge.withPeriod(RewardPlan.PERIOD_CALENDAR).withCap(0).withName("Mine").calendarMonth(),"renaming or re-capping keeps the period");
+  rejects("{\"period\":\"weekly\",\"categories\":[{\"name\":\"A\",\"rateBps\":100}]}","an unknown cashback period");
   return checks;
  }
  public static void main(String[] args){System.out.println("RewardPlanTest: "+run()+" checks");}
