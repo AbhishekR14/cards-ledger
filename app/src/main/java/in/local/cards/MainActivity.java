@@ -475,7 +475,7 @@ public class MainActivity extends Activity {
  void settings(){
   boolean capped=!RewardPlan.CAP_NONE.equals(plan.capBasis);
   LinearLayout c=card(body,SURFACE);add(c,text("Your card",23,INK,true));gap(c,10);EditText last=input(c,"Last four digits only",p.getString("last4",""),2);last.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
-  EditText day=input(c,"Statement closing day (1 to 31), or 0 for calendar month",""+day(),2);add(c,text("Choose the period in your card’s terms. Enter the statement closing day, not the payment due date. Dates near the boundary may post in the following period. you can edit them in Activity.",12,MUTED,false));gap(c,10);
+  EditText day=input(c,"Statement closing day (1 to 31), or 0 for calendar month",""+day(),2);add(c,text("Choose the period in your card’s terms. Enter the statement closing day, not the payment due date. Dates near the boundary may post in the following period. You can edit them in Activity.",12,MUTED,false));gap(c,10);
   EditText limit=capped?input(c,(plan.pointsUnit()?"Reward points cap":"Accelerated cashback cap in ₹"),BigDecimalValue(cap()),8194):null;
   watchSetting(last,()->saveLastFour(last));watchSetting(day,()->saveDay(day));if(limit!=null)watchSetting(limit,()->saveCap(limit));
   LinearLayout rewards=card(body,SURFACE);add(rewards,text("Reward plan",23,INK,true));gap(rewards,8);

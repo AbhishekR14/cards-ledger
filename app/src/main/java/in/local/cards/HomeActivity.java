@@ -205,7 +205,9 @@ public class HomeActivity extends Activity {
     layout.bottomMargin=dp(12);
     if(column==1)layout.setMarginStart(dp(12));
     if(i+column<tiles.size()){View tile=tiles.get(i+column);tile.setMinimumHeight(dp(TILE_HEIGHT));row.addView(tile,layout);}
-    else row.addView(new View(this),layout);
+    // The empty half of a short last row is a Space: a plain view takes all the height it is
+    // offered, which stretched every tile on a grid shorter than the screen.
+    else row.addView(new Space(this),layout);
    }
    add(body,row);rows.add(row);
   }
