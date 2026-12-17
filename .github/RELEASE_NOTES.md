@@ -1,10 +1,17 @@
-### What's new in 1.1.0
+### What's new in 1.2.0
 
-- **Recent:** a new pill on the home screen opens every card's transactions in one timeline,
-  grouped by day, with Needs review and Credits filters. Tap a row to edit it on its card.
-- **Even tiles:** every card tile is the same size and grows when a card has more to show, so cap
-  totals and the review dot are never cut off.
-- Smaller and simpler: the unused notification capture code is gone. SMS capture works as before.
+- **Daily backup:** once a day, when you open the app, everything is saved to a folder you choose.
+  The newest seven days are kept and backups you save by hand are never removed. Settings lists the
+  saved files, each with Restore.
+- **Milestones:** each capped reward tier shows what it has earned, what is left and how much more
+  spend reaches the cap.
+- **Cashback by calendar month:** for cards like PhonePe HDFC Ultimo that count cashback from the
+  1st while the bill closes mid-month. Overview follows the month and shows the current bill;
+  Activity follows the bill.
+- **Swiggy HDFC Ornge preset:** 5% on Swiggy and online spends up to ₹1,500 a month, 1% elsewhere
+  up to ₹1,000.
+- **Sort by spend:** cards you are using rise to the top of the grid and cards at ₹0 sit last. Turn
+  it off in Settings.
 
 ---
 
@@ -16,11 +23,11 @@ internet permission: everything stays on your phone.
 
 ### Highlights
 
-- A ledger and reward plan for every card, with presets for nine popular Indian cards
+- A ledger and reward plan for every card, with presets for ten popular Indian cards
 - Automatic capture from new SMS, matched to the right card by bank and last four digits
 - Payments and reversals that take rewards back when a purchase is refunded
 - A review queue for unknown merchants, suggestions and possible duplicates
-- One-file backup and restore of everything
+- One-file backup and restore of everything, plus a daily backup that keeps the last seven days
 - Material You design with light and dark themes
 
 ### Install
