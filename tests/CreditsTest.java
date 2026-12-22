@@ -55,6 +55,10 @@ public class CreditsTest {
   check(!sms.candidate.event.isEmpty(),"a credit carries a replay fingerprint");
   Alerts.SmsMatch same=Alerts.routeSms(Arrays.asList(new in.local.cards.SmsCapture.Part("AD-ICICIB","Payment of INR 1,000.00 received on your ICICI Bank Credit Card XX1001.",NOW)),NOW-1000,NOW,-1,cards);
   check(sms.candidate.event.equals(same.candidate.event),"the same message fingerprints the same way, so it is not added twice");
+  check(read("Congrats! Get credit of Rs.500 on your Credit Card XX1001 when you spend today.")==null,"promotional credit offer is not a posted credit");
+  check(read("You have a credit of Rs. 5000 on Credit Card XX1001 pending payment due.")==null,"pending payment due notice is not a posted credit");
+  Credits.Posted trailingDot=read("Payment of INR 5,000.00. received towards Credit Card XX1001.");
+  check(trailingDot!=null&&trailingDot.amount==500000,"payment amount followed by period keeps full amount");
   check(Alerts.routeSms(Arrays.asList(new in.local.cards.SmsCapture.Part("AD-ICICIB","Payment of INR 1,000.00 received on your ICICI Bank Credit Card XX1001.",NOW)),NOW+9000,NOW,-1,cards)==null,
    "a credit older than the capture start is ignored");
   return checks;

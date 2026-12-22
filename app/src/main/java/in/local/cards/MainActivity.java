@@ -35,11 +35,13 @@ public class MainActivity extends Activity {
  /** A transaction id: the screen opens on Activity, in that row's period, with its editor showing. */
  public static final String EXTRA_TX="in.local.cards.TX";
  long openTx;
+ boolean openRestore;
+ List<Engine.Tx> drawRows;
  ScrollView scroll;
  Bundle scrollPositions=new Bundle();
  String renderedPage;
  boolean restoringScroll;
- final BroadcastReceiver changed=new BroadcastReceiver(){public void onReceive(Context c,Intent i){draw();}};
+ final BroadcastReceiver changed=new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(device||"Settings".equals(tab))return;draw();}};
  // The ledger screen, scoped to the card the home grid opened.
  static final String[] TABS={"Overview","Activity","Settings"};
  /** +1 when the next draw arrives from the right, -1 from the left, 0 when it does not move. */
@@ -52,11 +54,19 @@ public class MainActivity extends Activity {
   if(card==null&&!device){super.onCreate(b);finish();return;}
   if(device){p=g;plan=RewardPlan.hsbcLivePlus();tab="Settings";}
   else{cardId=card.id;p=Cards.prefs(this,cardId);plan=Cards.plan(this,cardId);if(getIntent().getBooleanExtra(EXTRA_SETTINGS,false))tab="Settings";}
-  CaptureStore.prepareEdition(this);darkMode=Palette.dark(this,g.getString("theme","system"));setTheme(darkMode?R.style.AppTheme_Dark:R.style.AppTheme_Light);super.onCreate(b);applyPalette();if(!device)store=new Store(this,card.database());getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);if(b!=null){pendingSmsEnable=b.getBoolean("pendingSmsEnable",false);tab=b.getString("tab","Overview");anchor=LocalDate.parse(b.getString("anchor",anchor.toString()));reviewOnly=b.getBoolean("reviewOnly",false);Bundle saved=b.getBundle("scrollPositions");if(saved!=null)scrollPositions=saved;}
+  CaptureStore.prepareEdition(this);darkMode=Palette.dark(this,g.getString("theme","system"));setTheme(darkMode?R.style.AppTheme_Dark:R.style.AppTheme_Light);super.onCreate(b);applyPalette();if(!device)store=new Store(this,card.database());styleSystemBars();if(b==null&&Build.VERSION.SDK_INT>=34)overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN,R.anim.enter_forward,R.anim.exit_forward);if(b!=null){pendingSmsEnable=b.getBoolean("pendingSmsEnable",false);tab=b.getString("tab","Overview");anchor=LocalDate.parse(b.getString("anchor",anchor.toString()));reviewOnly=b.getBoolean("reviewOnly",false);Bundle saved=b.getBundle("scrollPositions");if(saved!=null)scrollPositions=saved;}
   // The card grid can send a new card straight into Restore backup.
-  if(!device&&b==null&&getIntent().getBooleanExtra(EXTRA_RESTORE,false)){tab="Settings";draw();restore();}
+  if(!device&&b==null&&getIntent().getBooleanExtra(EXTRA_RESTORE,false)){tab="Settings";openRestore=true;}
   // The Recent screen opens one transaction: show its period's Activity, then its editor.
   if(!device&&b==null){openTx=getIntent().getLongExtra(EXTRA_TX,0);Engine.Tx x=row(openTx);if(x!=null){tab="Activity";try{anchor=LocalDate.parse(x.date);}catch(RuntimeException ignored){}}else openTx=0;}}
+ @SuppressWarnings("deprecation")
+ void styleSystemBars(){
+  if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);}
+  if(Build.VERSION.SDK_INT>=30){
+   WindowInsetsController c=getWindow().getInsetsController();
+   if(c!=null){int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;c.setSystemBarsAppearance(darkMode?0:mask,mask);}
+  }else getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+ }
  Engine.Tx row(long id){if(id<=0||store==null)return null;for(Engine.Tx x:store.all())if(x.id==id&&x.active)return x;return null;}
  @Override public void onSaveInstanceState(Bundle b){if(card==null&&!device){super.onSaveInstanceState(b);return;}flushSettings();rememberScroll();b.putBoolean("pendingSmsEnable",pendingSmsEnable);b.putString("tab",tab);b.putString("anchor",anchor.toString());b.putBoolean("reviewOnly",reviewOnly);b.putBundle("scrollPositions",new Bundle(scrollPositions));super.onSaveInstanceState(b);}
  @Override public void onResume(){super.onResume();
@@ -67,9 +77,10 @@ public class MainActivity extends Activity {
   if(current==null){finish();return;}
   card=current;plan=Cards.plan(this,cardId);
   IntentFilter f=new IntentFilter("in.local.cards.CHANGED");if(Build.VERSION.SDK_INT>=33)registerReceiver(changed,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changed,f);registered=true;draw();
+  if(openRestore){openRestore=false;root.post(this::restore);}
   if(openTx>0){final Engine.Tx x=row(openTx);openTx=0;if(x!=null)root.post(()->{if(x.refund)refund(x);else edit(x);});}}
  @Override public void onPause(){flushSettings();if(card!=null){rememberScroll();HomeActivity.forget(cardId);}if(registered){unregisterReceiver(changed);registered=false;}super.onPause();}
- @Override public void onDestroy(){flushSettings();settingsHandler.removeCallbacksAndMessages(null);if(store!=null)store.close();super.onDestroy();}
+ @Override public void onDestroy(){flushSettings();settingsHandler.removeCallbacksAndMessages(null);if(velocity!=null){velocity.recycle();velocity=null;}if(store!=null)store.close();super.onDestroy();}
  int themeColor(int attribute){android.util.TypedValue value=new android.util.TypedValue();getTheme().resolveAttribute(attribute,value,true);return value.data;}
  void applyPalette(){
   Palette palette=Palette.of(this,darkMode);
@@ -143,9 +154,10 @@ public class MainActivity extends Activity {
  }
  void draw(){
   flushSettings();rememberScroll();
+  drawRows=!device&&store!=null?store.all():Collections.<Engine.Tx>emptyList();
   animating=entrance||slide!=0;
   root=column();root.setBackgroundColor(BG);root.setPadding(dp(20),dp(12),dp(20),0);setContentView(root);
-  root.setOnApplyWindowInsetsListener((v,i)->{root.setPadding(dp(20),Math.max(dp(12),i.getSystemWindowInsetTop())+dp(14),dp(20),i.getSystemWindowInsetBottom());return i;});
+  root.setOnApplyWindowInsetsListener((v,i)->{int[] bars=HomeActivity.systemBarInsets(i);root.setPadding(dp(20),Math.max(dp(12),bars[0])+dp(14),dp(20),bars[1]);return i;});
   // The card's own name heads the screen, with a way back to the grid.
   LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
   Button back=button("‹",v->finish());back.setContentDescription("Back to all cards");top.addView(back,new LinearLayout.LayoutParams(dp(46),dp(46)));
@@ -201,7 +213,7 @@ public class MainActivity extends Activity {
  /** On a card counted by calendar month, the bill this month's dates fall in, which is what is paid. */
  void bill(){
   LocalDate billStart=Engine.cycleStart(anchor,day()),billEnd=Engine.cycleEnd(billStart,day());
-  Rewards.Totals b=Rewards.totals(store.all(),billStart,billEnd,plan);
+  Rewards.Totals b=Rewards.totals(drawRows,billStart,billEnd,plan);
   LocalDate today=LocalDate.now(ZoneId.of("Asia/Kolkata"));
   boolean open=!today.isBefore(billStart)&&!today.isAfter(billEnd);
   DateTimeFormatter format=DateTimeFormatter.ofPattern("d MMM");
@@ -220,7 +232,7 @@ public class MainActivity extends Activity {
  // The figures and every rate in the wording come from this card's reward plan. With
  // the HSBC Live+ preset they are Engine.totals' own numbers, which RewardsTest checks.
  void overview(){
-  List<Engine.Tx> rows=store.all();Rewards.Totals t=Rewards.totals(rows,start(),end(),plan);
+  Rewards.Totals t=Rewards.totals(drawRows,start(),end(),plan);
   if(p.getString("last4","").isEmpty()||!p.getBoolean("periodSet",false)){LinearLayout setup=card(body,NOTICE);add(setup,text("Make it yours",20,INK,true));gap(setup,6);add(setup,text("Set your card’s last four digits and reward period before you start tracking.",14,INK,false));add(setup,button("Set up my card",v->{tab="Settings";draw();}));}
   boolean capped=!RewardPlan.CAP_NONE.equals(plan.capBasis)&&plan.capAmount>0;
   long headline=capped?t.cappedReward:t.reward;
@@ -282,14 +294,14 @@ public class MainActivity extends Activity {
   actions.addView(button("Add purchase",v->edit(null)),left);
   actions.addView(button("Paste alert",v->paste()),right);
   add(root,actions);
-  int count=Rows.reviewCount(store.all(),start(),end());
+  int count=Rows.reviewCount(drawRows,start(),end());
   Button review=button((reviewOnly?"✓ ":"")+"Needs review"+(count>0?" ("+count+")":""),v->{reviewOnly=!reviewOnly;fade=true;draw();});
   styleTab(review,reviewOnly,count>0);
   review.setContentDescription("Needs review, "+count+" item"+(count==1?"":"s")+" in this period. "+(reviewOnly?"Filter on. Tap to show all transactions.":"Tap to show only items needing review."));
   add(root,review);gap(root,6);
  }
  void activity(){
-  int count=0;for(Engine.Tx x:store.all()){
+  int count=0;for(Engine.Tx x:drawRows){
    LocalDate d=LocalDate.parse(x.date);if(!x.active||d.isBefore(start())||d.isAfter(end()))continue;
    boolean credit=Rows.credit(x);
    boolean needs=Rows.needsReview(x);if(reviewOnly&&!needs)continue;count++;
@@ -339,27 +351,28 @@ public class MainActivity extends Activity {
   if(x.credit)cat.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,creditLabels));
   cat.setSelection(Math.max(0,Math.min(x.category,plan.count()-1)));
   learn.setEnabled(!x.credit);
+  boolean[] forgetRule={false},programmatic={false};
   paid.setOnCheckedChangeListener((view,checked)->{
    int chosen=cat.getSelectedItemPosition();
    cat.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,checked?creditLabels:plan.labels()));
    cat.setSelection(Math.max(0,chosen));
    creditHint.setVisibility(checked?View.VISIBLE:View.GONE);
-   learn.setEnabled(!checked);if(checked)learn.setChecked(false);
+   learn.setEnabled(!checked);
+   if(checked){programmatic[0]=true;learn.setChecked(false);programmatic[0]=false;}
   });
   // An untouched unchecked box must not remove a different saved category for an older purchase.
-  boolean[] forgetRule={false};
-  learn.setOnCheckedChangeListener((view,checked)->forgetRule[0]=!checked);
+  learn.setOnCheckedChangeListener((view,checked)->{if(!programmatic[0])forgetRule[0]=!checked;});
   add(l,text("Applies to future alerts from this merchant. Save to apply changes.",12,MUTED,false));
   if(x.duplicate)add(l,text("Possible duplicate: saving confirms this is a separate purchase. Delete it if another alert already represents it.",13,CORAL,false));
   AlertDialog dlg=new AlertDialog.Builder(this).setTitle(fresh?"Add purchase or payment":"Edit entry").setView(scrolled(l)).setPositiveButton("Save",null).setNegativeButton("Cancel",null).setNeutralButton(fresh?"":"Delete",null).create();dlg.setOnShowListener(v->{
-   dlg.getButton(-1).setOnClickListener(w->{try{long n=Engine.money(amount.getText().toString());LocalDate d=selectedDate[0];String m=merchant.getText().toString().trim();if(n<=0||n>1000000000L||m.isEmpty()||m.length()>90)throw new Exception();if(learn.isChecked()&&cat.getSelectedItemPosition()==0){toast("Choose a category before remembering this merchant.");return;}long linked=0;for(Engine.Tx r:store.all())if(r.active&&r.refund&&r.linked.equals(""+x.id))linked+=r.amount;if(n<linked){toast("Amount is smaller than linked refunds. Unlink the refund first.");return;}x.amount=n;x.merchant=m;x.date=d.toString();x.credit=paid.isChecked();x.category=cat.getSelectedItemPosition();x.confirmed=x.credit||x.category!=0;x.duplicate=false;if(fresh)x.received=System.currentTimeMillis();store.save(x);if(learn.isChecked()&&!x.credit)store.rule(m,x.category);else if(forgetRule[0])store.forgetRule(m);dlg.dismiss();draw();}catch(Exception e){toast("Enter a merchant and a positive amount, and select a date.");}});
+   dlg.getButton(-1).setOnClickListener(w->{try{long n=Engine.money(amount.getText().toString());LocalDate d=selectedDate[0];String m=merchant.getText().toString().trim();if(n<=0||n>1000000000L||m.isEmpty()||m.length()>90)throw new Exception();if(learn.isChecked()&&cat.getSelectedItemPosition()==0){toast("Choose a category before remembering this merchant.");return;}long linked=0;for(Engine.Tx r:store.all())if(r.active&&r.refund&&r.linked.equals(""+x.id))linked+=r.amount;if(n<linked){toast("Amount is smaller than linked refunds. Unlink the refund first.");return;}x.amount=n;x.merchant=m;x.date=d.toString();x.credit=paid.isChecked();x.category=cat.getSelectedItemPosition();x.confirmed=x.credit||x.category!=0;x.duplicate=false;if(fresh)x.received=System.currentTimeMillis();store.save(x);if(learn.isChecked()&&!x.credit)store.rule(m,x.category);else if(forgetRule[0]&&!x.credit)store.forgetRule(m);dlg.dismiss();draw();}catch(Exception e){toast("Enter a merchant and a positive amount, and select a date.");}});
    if(!fresh)dlg.getButton(-3).setOnClickListener(w->new AlertDialog.Builder(this).setMessage("Delete this purchase? Linked refund alerts will return to review.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(a,b)->{x.active=false;store.save(x);for(Engine.Tx r:store.all())if(r.refund&&r.linked.equals(""+x.id)){r.linked="";store.save(r);}dlg.dismiss();draw();}).show());else dlg.getButton(-3).setVisibility(View.GONE);
   });dlg.show();
  }
  String BigDecimalValue(long n){return java.math.BigDecimal.valueOf(n,2).toPlainString();}
  void refund(Engine.Tx refund){
   List<Engine.Tx> options=new ArrayList<>();List<String> labels=new ArrayList<>();List<Engine.Tx> rows=store.all();
-  for(Engine.Tx x:rows){if(!x.active||x.refund)continue;long used=0;for(Engine.Tx r:rows)if(r.active&&r.refund&&r.id!=refund.id&&r.linked.equals(""+x.id))used+=r.amount;if(x.amount-used>=refund.amount){options.add(x);labels.add(x.date+" · "+x.merchant+" · "+cash(x.amount-used));}}
+  for(Engine.Tx x:rows){if(!x.active||x.refund||Rows.credit(x))continue;long used=0;for(Engine.Tx r:rows)if(r.active&&r.refund&&r.id!=refund.id&&r.linked.equals(""+x.id))used+=r.amount;if(x.amount-used>=refund.amount){options.add(x);labels.add(x.date+" · "+x.merchant+" · "+cash(x.amount-used));}}
   LinearLayout l=dialogBody();add(l,text("Refund "+cash(refund.amount)+" from "+refund.merchant,17,INK,true));gap(l,8);add(l,text("Link to the original purchase to reduce its eligible spend. A later-period refund updates the original period in this tracker. the bank may recover cashback in a later statement. Check that statement separately.",14,MUTED,false));
   Spinner pick=new Spinner(this);pick.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels.isEmpty()?new String[]{"No matching purchase"}:labels.toArray(new String[0])));add(l,pick);
   new AlertDialog.Builder(this).setTitle("Review refund").setView(scrolled(l)).setPositiveButton("Link",(d,w)->{if(options.isEmpty()){toast("Add the original purchase first.");return;}refund.linked=""+options.get(pick.getSelectedItemPosition()).id;refund.confirmed=true;store.save(refund);draw();}).setNegativeButton("Close",null).setNeutralButton("More",(d,w)->new AlertDialog.Builder(this).setItems(new String[]{"Unlink refund","Delete this alert"},(a,i)->{if(i==0){refund.linked="";refund.confirmed=false;}else refund.active=false;store.save(refund);draw();}).show()).show();
@@ -476,7 +489,10 @@ public class MainActivity extends Activity {
   boolean capped=!RewardPlan.CAP_NONE.equals(plan.capBasis);
   LinearLayout c=card(body,SURFACE);add(c,text("Your card",23,INK,true));gap(c,10);EditText last=input(c,"Last four digits only",p.getString("last4",""),2);last.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
   EditText day=input(c,"Statement closing day (1 to 31), or 0 for calendar month",""+day(),2);add(c,text("Choose the period in your card’s terms. Enter the statement closing day, not the payment due date. Dates near the boundary may post in the following period. you can edit them in Activity.",12,MUTED,false));gap(c,10);
-  EditText limit=capped?input(c,(plan.pointsUnit()?"Reward points cap":"Accelerated cashback cap in ₹"),BigDecimalValue(cap()),8194):null;
+  EditText limit=capped?input(c,
+   plan.pointsUnit()&&RewardPlan.CAP_REWARD.equals(plan.capBasis)?"Reward points cap":RewardPlan.CAP_SPEND.equals(plan.capBasis)?"Qualifying spend cap in ₹":"Accelerated cashback cap in ₹",
+   plan.pointsUnit()&&RewardPlan.CAP_REWARD.equals(plan.capBasis)?String.valueOf(cap()):BigDecimalValue(cap()),
+   plan.pointsUnit()&&RewardPlan.CAP_REWARD.equals(plan.capBasis)?2:8194):null;
   watchSetting(last,()->saveLastFour(last));watchSetting(day,()->saveDay(day));if(limit!=null)watchSetting(limit,()->saveCap(limit));
   LinearLayout rewards=card(body,SURFACE);add(rewards,text("Reward plan",23,INK,true));gap(rewards,8);
   add(rewards,text(planSummary(),13,MUTED,false));gap(rewards,8);
@@ -566,7 +582,7 @@ public class MainActivity extends Activity {
   try{int day=SettingsValues.day(field.getText().toString());p.edit().putInt("day",day).putBoolean("periodSet",true).apply();field.setError(null);return true;}catch(IllegalArgumentException error){field.setError(error.getMessage());return false;}
  }
  boolean saveCap(EditText field){
-  try{long amount=SettingsValues.cap(field.getText().toString());p.edit().putLong("cap",amount).apply();field.setError(null);return true;}catch(IllegalArgumentException error){field.setError(error.getMessage());return false;}
+  try{long amount=SettingsValues.cap(field.getText().toString(),plan);p.edit().putLong("cap",amount).apply();field.setError(null);return true;}catch(IllegalArgumentException error){field.setError(error.getMessage());return false;}
  }
  // Capture may start as soon as any card is set up.
  boolean savedCardReady(){return Cards.anyReady(this);}
@@ -644,8 +660,8 @@ public class MainActivity extends Activity {
   }
   if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
    dragging=false;
-   velocity.computeCurrentVelocity(1000);
-   float vx=velocity.getXVelocity();
+   float vx=0f;
+   if(velocity!=null){velocity.computeCurrentVelocity(1000);vx=velocity.getXVelocity();velocity.recycle();velocity=null;}
    int to=destination(move);
    boolean far=Math.abs(move)>screenWidth()*0.3f;
    boolean flung=Math.abs(vx)>dp(600)&&Math.signum(vx)==Math.signum(move)&&Math.abs(move)>dp(24);
@@ -662,14 +678,19 @@ public class MainActivity extends Activity {
    .setInterpolator(Motion.EASE).withEndAction(()->go(next)).start();
  }
  /** Leaving a card slides back toward the grid. */
- @Override public void finish(){super.finish();overridePendingTransition(R.anim.enter_back,R.anim.exit_back);}
+ @SuppressWarnings("deprecation")
+ @Override public void finish(){
+  super.finish();
+  if(Build.VERSION.SDK_INT>=34)overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE,R.anim.enter_back,R.anim.exit_back);
+  else overridePendingTransition(R.anim.enter_back,R.anim.exit_back);
+ }
  /** Replaces everything on the phone by a whole-app backup, then reopens the grid. */
  void restoreFrom(Uri uri)throws Exception{
   ByteArrayOutputStream buffer=new ByteArrayOutputStream();
   try(InputStream in=getContentResolver().openInputStream(uri)){
    if(in==null)throw new Exception("The file could not be opened");
    byte[] chunk=new byte[8192];int n;
-   while((n=in.read(chunk))!=-1){buffer.write(chunk,0,n);if(buffer.size()>40_000_000)throw new Exception("File too large");}
+   while((n=in.read(chunk))!=-1){buffer.write(chunk,0,n);if(buffer.size()>Vault.MAX_FILE_LENGTH)throw new Exception("File too large");}
   }
   Vault.Snapshot snapshot=Vault.decode(buffer.toString("UTF-8"));
   Cards.apply(this,snapshot);
@@ -690,13 +711,13 @@ public class MainActivity extends Activity {
    .setPositiveButton("Choose file",(d,w)->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),52))
    .show();
  }
- void export(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"cards-ledger-"+(card==null?"card":card.name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-"))+"-"+LocalDate.now()+".json");startActivityForResult(i,41);}
+ void export(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"cards-ledger-"+(card==null?"card":card.name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-"))+"-"+LocalDate.now(ZoneId.of("Asia/Kolkata"))+".json");startActivityForResult(i,41);}
  void restore(){new AlertDialog.Builder(this).setTitle("Restore a backup").setMessage("Restore is available into an empty ledger. It restores transactions and settings. Capture stays off until you enable it again.").setNegativeButton("Cancel",null).setPositiveButton("Choose file",(d,w)->{if(!store.all().isEmpty()){toast("Export and erase existing data first.");return;}startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),42);}).show();}
  @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;try{
   // 51 and 52 are the whole-device backup; 41 and 42 below back up one card.
   if(req==51){
    String text=Vault.encode(Cards.snapshot(this));
-   try(OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(text.getBytes(StandardCharsets.UTF_8));}
+   try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){if(out==null)throw new IOException("The file could not be opened");out.write(text.getBytes(StandardCharsets.UTF_8));}
    toast("Everything backed up");return;
   }
   if(req==52){restoreFrom(data.getData());return;}
@@ -711,12 +732,26 @@ public class MainActivity extends Activity {
    if(g.getBoolean(Backups.ENABLED,false))backupNow(false);else draw();
    return;
   }
-  if(req==41){JSONObject o=new JSONObject();o.put("format","cards-ledger-card-v1");o.put("last4",p.getString("last4",""));o.put("day",day());o.put("cap",cap());o.put("periodSet",p.getBoolean("periodSet",false));o.put("myntra",p.getBoolean("myntra",false));o.put("transactions",store.exportRows());try(OutputStream s=getContentResolver().openOutputStream(data.getData())){s.write(o.toString(2).getBytes(StandardCharsets.UTF_8));}toast("Backup exported");}
-  else if(req==42){if(!store.all().isEmpty())throw new Exception("Ledger must be empty");ByteArrayOutputStream buffer=new ByteArrayOutputStream();try(InputStream in=getContentResolver().openInputStream(data.getData())){byte[] chunk=new byte[8192];int n;while((n=in.read(chunk))!=-1){buffer.write(chunk,0,n);if(buffer.size()>10_000_000)throw new Exception("File too large");}}JSONObject o=new JSONObject(buffer.toString("UTF-8"));String format=o.getString("format");if(!format.equals("cards-ledger-card-v1")&&!format.equals("liveplus-ledger-v1"))throw new Exception("This is not a card backup");JSONArray a=o.getJSONArray("transactions");if(a.length()>20000)throw new Exception("Too many rows");String four=o.getString("last4");int close=o.getInt("day");long max=o.getLong("cap");if(!four.matches("[0-9]{4}")||close<0||close>31||max<=0||max>10000000L)throw new Exception("Invalid settings");
+  if(req==41){
+   JSONObject o=new JSONObject();o.put("format","cards-ledger-card-v1");o.put("last4",p.getString("last4",""));o.put("day",day());o.put("cap",cap());o.put("periodSet",p.getBoolean("periodSet",false));o.put("myntra",p.getBoolean("myntra",false));
+   if(plan!=null)o.put("plan",plan.toJson());
+   JSONArray rules=new JSONArray();for(Map.Entry<String,Integer> entry:store.rules().entrySet()){JSONObject r=new JSONObject();r.put("merchant",entry.getKey());r.put("category",(int)entry.getValue());rules.put(r);}
+   o.put("merchants",rules);
+   o.put("transactions",store.exportRows());
+   try(OutputStream s=getContentResolver().openOutputStream(data.getData(),"wt")){if(s==null)throw new IOException("The file could not be opened");s.write(o.toString(2).getBytes(StandardCharsets.UTF_8));}
+   toast("Backup exported");
+  }
+  else if(req==42){if(!store.all().isEmpty())throw new Exception("Ledger must be empty");ByteArrayOutputStream buffer=new ByteArrayOutputStream();try(InputStream in=getContentResolver().openInputStream(data.getData())){if(in==null)throw new IOException("The file could not be opened");byte[] chunk=new byte[8192];int n;while((n=in.read(chunk))!=-1){buffer.write(chunk,0,n);if(buffer.size()>10_000_000)throw new Exception("File too large");}}JSONObject o=new JSONObject(buffer.toString("UTF-8"));String format=o.getString("format");if(!format.equals("cards-ledger-card-v1")&&!format.equals("liveplus-ledger-v1"))throw new Exception("This is not a card backup");JSONArray a=o.getJSONArray("transactions");if(a.length()>20000)throw new Exception("Too many rows");String four=o.getString("last4");int close=o.getInt("day");long max=o.getLong("cap");if(!four.matches("[0-9]{4}")||close<0||close>31||max<0||max>RewardPlan.MAX_CAP)throw new Exception("Invalid settings");
+   String savedPlan=o.optString("plan","");
+   RewardPlan restoredPlan=savedPlan.isEmpty()?null:RewardPlan.fromJson(savedPlan);
    List<Engine.Tx> rows=new ArrayList<>();Set<Long> ids=new HashSet<>();Set<String> events=new HashSet<>();for(int i=0;i<a.length();i++){JSONObject v=a.getJSONObject(i);Rows.Row x=new Rows.Row();x.credit=v.optBoolean("credit",false);x.id=v.getLong("id");x.amount=v.getLong("amountPaise");x.merchant=v.getString("merchant");x.date=LocalDate.parse(v.getString("date")).toString();x.category=v.getInt("category");x.confirmed=v.getBoolean("confirmed");x.refund=v.getBoolean("refund");x.duplicate=v.getBoolean("duplicate");x.active=v.getBoolean("active");x.received=v.getLong("received");x.source=v.getString("source");x.event=v.optString("event","");x.linked=v.optString("linked","");if(x.id<=0||!ids.add(x.id)||x.amount<=0||x.amount>1000000000L||x.category<0||x.category>RewardPlan.MAX_CATEGORIES||x.merchant.length()>90||x.source.length()>100||(!x.event.isEmpty()&&!events.add(x.event)))throw new Exception("Invalid transaction");rows.add(x);}
-   for(Engine.Tx x:rows)if(!x.linked.isEmpty()){Engine.Tx original=null;for(Engine.Tx q:rows)if(x.linked.equals(""+q.id)&&q.active&&!q.refund)original=q;if(!x.refund||original==null)throw new Exception("Invalid refund link");long refunds=0;for(Engine.Tx r:rows)if(r.active&&r.refund&&r.linked.equals(x.linked))refunds+=r.amount;if(refunds>original.amount)throw new Exception("Refund exceeds purchase");}
-   android.database.sqlite.SQLiteDatabase db=store.getWritableDatabase();db.beginTransaction();try{for(Engine.Tx x:rows){ContentValues values=new ContentValues();values.put("id",x.id);values.put("amount",x.amount);values.put("merchant",x.merchant);values.put("date",x.date);values.put("category",x.category);values.put("confirmed",x.confirmed?1:0);values.put("refund",x.refund?1:0);values.put("duplicate",x.duplicate?1:0);values.put("active",x.active?1:0);values.put("received",x.received);values.put("source",x.source);values.put("linked",x.linked);values.put("credit",Rows.credit(x)?1:0);if(!x.event.isEmpty())values.put("event",x.event);db.insertOrThrow("tx",null,values);}db.setTransactionSuccessful();}finally{db.endTransaction();}
-   p.edit().putString("last4",four).putInt("day",close).putLong("cap",max).putBoolean("periodSet",o.optBoolean("periodSet",true)).putBoolean("myntra",o.optBoolean("myntra",false)).putBoolean("capture",false).apply();toast("Backup restored. Re-enable capture in Settings.");draw();
+   for(Engine.Tx x:rows)if(x.active&&!x.linked.isEmpty()){Engine.Tx original=null;for(Engine.Tx q:rows)if(x.linked.equals(""+q.id)&&q.active&&!q.refund&&!Rows.credit(q))original=q;if(!x.refund||original==null)throw new Exception("Invalid refund link");long refunds=0;for(Engine.Tx r:rows)if(r.active&&r.refund&&r.linked.equals(x.linked))refunds+=r.amount;if(refunds>original.amount)throw new Exception("Refund exceeds purchase");}
+   android.database.sqlite.SQLiteDatabase db=store.getWritableDatabase();db.beginTransaction();try{for(Engine.Tx x:rows){ContentValues values=new ContentValues();values.put("id",x.id);values.put("amount",x.amount);values.put("merchant",x.merchant);values.put("date",x.date);values.put("category",x.category);values.put("confirmed",x.confirmed?1:0);values.put("refund",x.refund?1:0);values.put("duplicate",x.duplicate?1:0);values.put("active",x.active?1:0);values.put("received",x.received);values.put("source",x.source);values.put("linked",x.linked);values.put("credit",Rows.credit(x)?1:0);if(!x.event.isEmpty())values.put("event",x.event);db.insertOrThrow("tx",null,values);}JSONArray rules=o.optJSONArray("merchants");if(rules!=null)for(int i=0;i<rules.length();i++){JSONObject r=rules.getJSONObject(i);String m=r.optString("merchant","").trim();int cat=r.optInt("category",0);if(!m.isEmpty()&&m.length()<=90&&cat>0&&cat<=RewardPlan.MAX_CATEGORIES){ContentValues rv=new ContentValues();rv.put("merchant",Engine.key(m));rv.put("category",cat);db.insertWithOnConflict("rules",null,rv,android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE);}}db.setTransactionSuccessful();}finally{db.endTransaction();}
+   SharedPreferences.Editor ed=p.edit().putString("last4",four).putInt("day",close).putLong("cap",max).putBoolean("periodSet",o.optBoolean("periodSet",true)).putBoolean("myntra",o.optBoolean("myntra",false));
+   if(restoredPlan!=null)ed.putString("plan",restoredPlan.toJson());
+   ed.apply();
+   plan=Cards.plan(this,cardId);HomeActivity.forget(cardId);
+   toast("Backup restored. Re-enable capture in Settings.");draw();
   }
  }catch(Exception e){toast("Could not complete operation: "+e.getMessage());}}
  String appVersion(){

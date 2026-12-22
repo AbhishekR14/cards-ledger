@@ -49,10 +49,18 @@ public class RecentActivity extends Activity {
   INK=palette.ink;MUTED=palette.muted;BG=palette.background;SURFACE=palette.surface;CORAL=palette.attention;
   SUCCESS=palette.success;ACCENT=palette.accent;ON_ACCENT=palette.onAccent;TAB_BG=palette.surfaceHigh;
   TAB_BORDER=palette.outline;NOTICE=palette.notice;ON_NOTICE=palette.onNotice;
-  getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
-  getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  styleSystemBars();
+  if(state==null&&Build.VERSION.SDK_INT>=34)overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN,R.anim.enter_forward,R.anim.exit_forward);
   if(state!=null){filter=state.getString("filter",Recent.ALL);days=state.getInt("days",Recent.PAGE_DAYS);}
   draw();
+ }
+ @SuppressWarnings("deprecation")
+ void styleSystemBars(){
+  if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);}
+  if(Build.VERSION.SDK_INT>=30){
+   WindowInsetsController c=getWindow().getInsetsController();
+   if(c!=null){int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;c.setSystemBarsAppearance(darkMode?0:mask,mask);}
+  }else getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
  }
  @Override public void onSaveInstanceState(Bundle state){state.putString("filter",filter);state.putInt("days",days);super.onSaveInstanceState(state);}
  @Override public void onResume(){
@@ -63,7 +71,18 @@ public class RecentActivity extends Activity {
   load();
  }
  @Override public void onPause(){if(registered){unregisterReceiver(changed);registered=false;}super.onPause();}
- @Override public void finish(){super.finish();overridePendingTransition(R.anim.enter_back,R.anim.exit_back);}
+ @Override public void onDestroy(){if(velocity!=null){velocity.recycle();velocity=null;}super.onDestroy();}
+ @SuppressWarnings("deprecation")
+ @Override public void finish(){
+  super.finish();
+  if(Build.VERSION.SDK_INT>=34)overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE,R.anim.enter_back,R.anim.exit_back);
+  else overridePendingTransition(R.anim.enter_back,R.anim.exit_back);
+ }
+ @SuppressWarnings("deprecation")
+ void openTx(int cardId,long txId){
+  startActivity(new Intent(this,MainActivity.class).putExtra(Cards.EXTRA_CARD,cardId).putExtra(MainActivity.EXTRA_TX,txId));
+  if(Build.VERSION.SDK_INT<34)overridePendingTransition(R.anim.enter_forward,R.anim.exit_forward);
+ }
 
  /** Reads every card's ledger in the background, then redraws with what it found. */
  void load(){
@@ -117,7 +136,7 @@ public class RecentActivity extends Activity {
  void draw(){
   int keep=scroll==null?0:scroll.getScrollY();boolean sameList=scroll!=null&&!entrance;
   root=column();root.setBackgroundColor(BG);root.setPadding(dp(20),dp(12),dp(20),0);setContentView(root);
-  root.setOnApplyWindowInsetsListener((v,insets)->{root.setPadding(dp(20),Math.max(dp(12),insets.getSystemWindowInsetTop())+dp(14),dp(20),insets.getSystemWindowInsetBottom());return insets;});
+  root.setOnApplyWindowInsetsListener((v,insets)->{int[] bars=HomeActivity.systemBarInsets(insets);root.setPadding(dp(20),Math.max(dp(12),bars[0])+dp(14),dp(20),bars[1]);return insets;});
   LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
   Button back=button("‹",v->finish());back.setContentDescription("Back to all cards");
   top.addView(back,new LinearLayout.LayoutParams(dp(46),dp(46)));
@@ -204,10 +223,7 @@ public class RecentActivity extends Activity {
   detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);
   add(c,detail);
   r.addView(c,new LinearLayout.LayoutParams(0,-2,1));
-  r.setOnClickListener(v->{
-   startActivity(new Intent(this,MainActivity.class).putExtra(Cards.EXTRA_CARD,entry.cardId).putExtra(MainActivity.EXTRA_TX,x.id));
-   overridePendingTransition(R.anim.enter_forward,R.anim.exit_forward);
-  });
+  r.setOnClickListener(v->openTx(entry.cardId,x.id));
   r.setContentDescription(x.merchant+", "+(back?"credit of ":"")+cash(x.amount)+", "+card.name+", "+status+(needs?", needs review":"")+". Tap to open.");
   LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);layout.bottomMargin=dp(8);
   body.addView(r,layout);
@@ -255,8 +271,8 @@ public class RecentActivity extends Activity {
   }
   if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
    dragging=false;
-   velocity.computeCurrentVelocity(1000);
-   float vx=velocity.getXVelocity();
+   float vx=0f;
+   if(velocity!=null){velocity.computeCurrentVelocity(1000);vx=velocity.getXVelocity();velocity.recycle();velocity=null;}
    boolean far=move>screenWidth()*0.3f,flung=vx>dp(600)&&move>dp(24);
    if(action==MotionEvent.ACTION_UP&&(far||flung))
     root.animate().translationX(screenWidth()).alpha(0f).setDuration(Motion.SHORT).setInterpolator(Motion.EASE).withEndAction(this::finish).start();

@@ -18,6 +18,7 @@ import java.util.regex.*;
  */
 public final class Credits {
  private static final Pattern REJECT=Pattern.compile("(?i)\\b(otp|one.time.password|verification.code|declined|failed|unsuccessful|attempt|blocked|cancelled)\\b");
+ private static final Pattern PROMO=Pattern.compile("(?i)\\b(congrats|congratulations|get\\s+(?:a\\s+)?credit|offer|win|when\\s+you\\s+spend|eligible\\s+(?:for|to)|pre.?approved|pending\\s+payment|payment\\s+due|amount\\s+due|min(?:imum)?\\s+due|total\\s+due|bill\\s+due)\\b");
  /** The purchase parser owns refunds against a purchase, so they are not credits here. */
  private static final Pattern REFUND=Pattern.compile("(?i)\\b(refund(?:ed)?|reversal|reversed)\\b");
  private static final Pattern SPEND=Pattern.compile("(?i)\\b(spent|debited|charged|purchase)\\b");
@@ -48,12 +49,13 @@ public final class Credits {
   if(last4==null||!last4.matches("[0-9]{4}")||body==null||body.length()>6000)return null;
   String all=(context==null?"":context)+" "+body;
   if(REJECT.matcher(all).find())return null;
+  if(PROMO.matcher(body).find())return null;
   if(REFUND.matcher(body).find())return null;
   if(SPEND.matcher(body).find())return null;
   if(!CREDIT.matcher(body).find())return null;
   if(!Engine.namesCard(all,last4))return null;
-  Matcher amount=Engine.AMOUNT.matcher(body);
-  if(!amount.find())return null;
+  Matcher amount=Engine.transactionAmount(body);
+  if(amount==null)return null;
   Posted posted=new Posted();
   try{posted.amount=Engine.money(amount.group(1));}catch(RuntimeException ignored){return null;}
   if(posted.amount<=0||posted.amount>1000000000L)return null;

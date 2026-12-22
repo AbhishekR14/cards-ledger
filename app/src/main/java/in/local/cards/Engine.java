@@ -15,7 +15,29 @@ public final class Engine {
   public long id, amount, received; public String merchant="",date="",source="manual",event="",linked=""; public int category=0; public boolean confirmed=false,refund=false,duplicate=false,active=true;
  }
  public static class Parsed { public long amount; public String merchant,date; public boolean refund,dateFromAlert; }
- static final Pattern AMOUNT=Pattern.compile("(?i)(?:INR|Rs\\.?|₹)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)(?![0-9.])");
+ static final Pattern AMOUNT=Pattern.compile("(?i)(?:INR|Rs\\.?|₹)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)(?![0-9]|\\.[0-9])");
+ private static final Pattern LIMIT_BEFORE=Pattern.compile("(?i)(?:avl|avbl|available|curr(?:ent)?|total|credit)\\s*(?:limit|lmt|bal(?:ance)?)\\s*[:.-]?\\s*$");
+ /** Returns the first currency amount that is not preceded by an available/credit-limit label, or the first amount overall. */
+ static Matcher transactionAmount(String body){
+  Matcher first=null,m=AMOUNT.matcher(body);
+  while(m.find()){
+   if(first==null)first=AMOUNT.matcher(body);
+   String before=body.substring(Math.max(0,m.start()-28),m.start());
+   if(!LIMIT_BEFORE.matcher(before).find())return m;
+  }
+  if(first!=null&&first.find())return first;
+  return null;
+ }
+ private static final Pattern MERCHANT=Pattern.compile("(?i)\\b(?:at|towards|merchant[: ]+)\\s+(.+?)(?=\\s+(?:on|dated|for INR|using|avl|available|avbl|not you|not u|if not|ref(?:erence)?|txn|transaction|has been|was credited|is credited|credited)\\b|[.;\\n]|$)");
+ private static final Pattern DISCLAIMERS=Pattern.compile("(?i)(?:(?:do\\s+not|don'?t|never)\\s+share\\s+(?:this\\s+|your\\s+)?(?:otp|pin|cvv|password)[^.\\n]*|will\\s+(?:appear|reflect)\\s+(?:in|on)\\s+your\\s+(?:next\\s+)?statement[^.\\n]*)");
+ private static final Pattern REJECT_WORDS=Pattern.compile("(?i)\\b(otp|one.time.password|verification.code|declined|failed|unsuccessful|attempt|blocked|cancelled)\\b");
+ private static final Pattern REFUND_WORDS=Pattern.compile("(?i)\\b(refund(?:ed)?|reversal|reversed)\\b");
+ private static final Pattern SPEND_WORDS=Pattern.compile("(?i)\\b(spent|used|purchase|debited|transaction|txn|charged)\\b");
+ private static String withoutMerchant(String body){
+  Matcher m=MERCHANT.matcher(body);
+  if(!m.find())return body;
+  return body.substring(0,m.start(1))+" "+body.substring(m.end(1));
+ }
  /**
   * A card suffix after a marker: "ending 1234", "no. 1234", "XX1234", "**1234", or a single
   * "x1234" as HDFC writes it. An x only counts as a mask when no letter precedes it, so the X
@@ -57,16 +79,19 @@ public final class Engine {
   if(!last4.matches("[0-9]{4}") || body==null || body.length()>6000) return null;
   String all=context+" "+body, lower=all.toLowerCase(Locale.ROOT);
   if(!lower.contains("hsbc") || !lower.contains("card")) return null;
-  if(Pattern.compile("(?i)\\b(otp|one.time.password|verification.code|declined|failed|unsuccessful|attempt|blocked|cancelled)\\b").matcher(all).find()) return null;
+  String checkBody=DISCLAIMERS.matcher(body).replaceAll(" ");
+  boolean spend=SPEND_WORDS.matcher(checkBody).find();
+  String rejectCheck=context+" "+(spend?withoutMerchant(checkBody):checkBody);
+  if(REJECT_WORDS.matcher(rejectCheck).find()) return null;
   if(!namesCard(all,last4)) return null;
-  boolean refund=Pattern.compile("(?i)\\b(refund(?:ed)?|reversal|reversed)\\b").matcher(body).find();
-  if(!refund && Pattern.compile("(?i)(\\bcredited\\b|payment.*received|amount due|statement|bill due)").matcher(body).find()) return null;
-  if(!refund && !Pattern.compile("(?i)\\b(spent|used|purchase|debited|transaction|txn|charged)\\b").matcher(body).find()) return null;
-  Matcher a=AMOUNT.matcher(body); if(!a.find()) return null;
+  boolean refund=REFUND_WORDS.matcher(spend?withoutMerchant(checkBody):checkBody).find();
+  if(!refund && Pattern.compile("(?i)(\\bcredited\\b|payment.*received|amount due|statement|bill due)").matcher(checkBody).find()) return null;
+  if(!refund && !spend) return null;
+  Matcher a=transactionAmount(body); if(a==null) return null;
   Parsed p=new Parsed(); try {p.amount=money(a.group(1));}catch(Exception e){return null;}
   if(p.amount<=0 || p.amount>1000000000L) return null;
   p.refund=refund; p.merchant="Unknown merchant";
-  Matcher m=Pattern.compile("(?i)\\b(?:at|towards|merchant[: ]+)\\s+(.+?)(?=\\s+(?:on|dated|for INR|using|avl|available|not you|if not|ref(?:erence)?|txn|transaction)\\b|[.;\\n]|$)").matcher(body);
+  Matcher m=MERCHANT.matcher(body);
   if(m.find()) p.merchant=m.group(1).trim().replaceAll("[\\s,]+$", "");
   if(p.merchant.length()>90) p.merchant=p.merchant.substring(0,90);
   LocalDate received=Instant.ofEpochMilli(time).atZone(ZoneId.of("Asia/Kolkata")).toLocalDate();

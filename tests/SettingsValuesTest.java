@@ -24,6 +24,15 @@ public class SettingsValuesTest {
   rejects(()->SettingsValues.cap("1.001"),"fractional paise are rejected without rounding");
   rejects(()->SettingsValues.cap("9999999999999999999999"),"overflow cannot replace a saved cap");
   rejects(()->SettingsValues.cap(""),"clearing cap does not persist an empty setting");
+  in.local.cards.RewardPlan pts=in.local.cards.RewardPlan.rewardPoints().withCap(1000);
+  pts=new in.local.cards.RewardPlan(pts.id,pts.name,pts.unit,in.local.cards.RewardPlan.CAP_REWARD,1000,pts.pointValuePaise,pts.categories,pts.period);
+  check(SettingsValues.cap("1,000",pts)==1000,"points cap stores whole points");
+  in.local.cards.RewardPlan finalPts=pts;
+  rejects(()->SettingsValues.cap("10.5",finalPts),"fractional points cap is rejected");
+  in.local.cards.RewardPlan spendCap=new in.local.cards.RewardPlan("sc","Spend Cap",in.local.cards.RewardPlan.UNIT_CASHBACK,in.local.cards.RewardPlan.CAP_SPEND,20000000,0,in.local.cards.RewardPlan.flatCashback().categories);
+  check(SettingsValues.cap("200000",spendCap)==20000000,"spend cap above ₹1,00,000 is accepted");
+  in.local.cards.RewardPlan ptsSpend=new in.local.cards.RewardPlan("ps","Pts Spend",in.local.cards.RewardPlan.UNIT_POINTS,in.local.cards.RewardPlan.CAP_SPEND,20000000,25,in.local.cards.RewardPlan.rewardPoints().categories);
+  check(SettingsValues.cap("200000",ptsSpend)==20000000,"points plan spend cap is parsed as rupees");
   return checks;
  }
 }

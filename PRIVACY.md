@@ -29,9 +29,7 @@ All of it lives in the app's private storage, which other apps cannot read.
 
 ## Backups
 
-A backup is written only when you ask for one, to a location you choose. Backup files are plain
-JSON and contain your transactions and card details, so store them privately. Android's own cloud
-backup is turned off for this app.
+A backup is written when you ask for one, or once a day when the app opens if you turn on **Daily backup** and choose a folder (keeping the newest seven daily files). Backup files are plain JSON and contain your transactions and card details, so store them privately. Android's own cloud backup is turned off for this app.
 
 ## Deleting your data
 

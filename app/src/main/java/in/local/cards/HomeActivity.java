@@ -67,14 +67,25 @@ public class HomeActivity extends Activity {
   setTheme(darkMode?R.style.AppTheme_Dark:R.style.AppTheme_Light);
   super.onCreate(state);
   palette();
-  getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
-  getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  styleSystemBars();
   // OnResume draws; the first draw after opening lets the tiles rise in.
   entrance=true;
  }
+ @SuppressWarnings("deprecation")
+ void styleSystemBars(){
+  if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);}
+  if(Build.VERSION.SDK_INT>=30){
+   WindowInsetsController c=getWindow().getInsetsController();
+   if(c!=null){int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;c.setSystemBarsAppearance(darkMode?0:mask,mask);}
+  }else getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+ }
  boolean entrance;
  /** Opens a screen with the forward slide that its back swipe reverses. */
- void open(Intent intent){startActivity(intent);overridePendingTransition(R.anim.enter_forward,R.anim.exit_forward);}
+ @SuppressWarnings("deprecation")
+ void open(Intent intent){
+  startActivity(intent);
+  if(Build.VERSION.SDK_INT<34)overridePendingTransition(R.anim.enter_forward,R.anim.exit_forward);
+ }
  @Override public void onResume(){
   super.onResume();
   IntentFilter filter=new IntentFilter("in.local.cards.CHANGED");
@@ -117,9 +128,16 @@ public class HomeActivity extends Activity {
 
  /** The tiles on screen by card id, so a redraw can slide each one from where it was. */
  Map<Integer,View> tileViews=new HashMap<>();
+ ScrollView gridScroll;
  /** Each tile's place within the grid: its left and top relative to the grid, not the screen. */
  static int[] place(View tile){View row=(View)tile.getParent();return new int[]{row.getLeft()+tile.getLeft(),row.getTop()+tile.getTop()};}
+ @SuppressWarnings("deprecation")
+ static int[] systemBarInsets(WindowInsets insets){
+  if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());return new int[]{bars.top,bars.bottom};}
+  return new int[]{insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetBottom()};
+ }
  void draw(){
+  int keepScroll=gridScroll==null?0:gridScroll.getScrollY();
   CardBook book=Cards.book(this);
   final Map<Integer,int[]> before=new HashMap<>();
   if(!entrance)for(Map.Entry<Integer,View> tile:tileViews.entrySet())if(tile.getValue().getParent()!=null)before.put(tile.getKey(),place(tile.getValue()));
@@ -134,8 +152,9 @@ public class HomeActivity extends Activity {
   pill=book.isEmpty()?null:pill();
   if(pill!=null)frame.addView(pill,pillLayout);
   frame.setOnApplyWindowInsetsListener((v,insets)->{
-   root.setPadding(dp(20),Math.max(dp(12),insets.getSystemWindowInsetTop())+dp(14),dp(20),insets.getSystemWindowInsetBottom());
-   if(pill!=null){pillLayout.bottomMargin=insets.getSystemWindowInsetBottom()+dp(20);pill.setLayoutParams(pillLayout);}
+   int[] bars=systemBarInsets(insets);
+   root.setPadding(dp(20),Math.max(dp(12),bars[0])+dp(14),dp(20),bars[1]);
+   if(pill!=null){pillLayout.bottomMargin=bars[1]+dp(20);pill.setLayoutParams(pillLayout);}
    return insets;
   });
   LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
@@ -148,6 +167,7 @@ public class HomeActivity extends Activity {
   add(root,text(live?"Capture is on · "+book.size()+(book.size()==1?" card":" cards"):"Your cards, in view.",13,live?SUCCESS:MUTED,false));
   gap(root,14);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
+  gridScroll=scroll;
   root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   // Room under the last row, so the pill never has to sit on a tile.
   body=column();body.setPadding(0,0,0,dp(book.isEmpty()?24:96));scroll.addView(body);
@@ -158,6 +178,7 @@ public class HomeActivity extends Activity {
   });
   if(book.isEmpty())welcome();
   grid(book,before);
+  if(keepScroll>0)scroll.post(()->scroll.scrollTo(0,keepScroll));
   refresh();
   if(entrance){
    // Each tile rises in after the one before it, reading across the grid.
@@ -188,8 +209,7 @@ public class HomeActivity extends Activity {
    Map<Integer,Long> spend=new HashMap<>();
    for(CardBook.Card card:cards){
     Rewards.Totals totals=TILES.get(card.id);
-    if(totals==null){totals=compute(this,card);TILES.put(card.id,totals);}
-    spend.put(card.id,totals.netSpend);
+    spend.put(card.id,totals==null?0L:totals.netSpend);
    }
    cards=CardBook.bySpend(cards,spend);
   }
@@ -244,7 +264,7 @@ public class HomeActivity extends Activity {
  /** One line: the text shrinks, no smaller than {@code minSp}, until it fits, then ellipsizes. */
  void fit(TextView view,int width,float minSp){
   view.setSingleLine(true);view.setEllipsize(android.text.TextUtils.TruncateAt.END);
-  float smallest=minSp*getResources().getDisplayMetrics().scaledDensity;
+  float smallest=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,minSp,getResources().getDisplayMetrics());
   float size=view.getTextSize();String value=view.getText().toString();
   while(size>smallest&&view.getPaint().measureText(value)>width){
    size=Math.max(smallest,size-getResources().getDisplayMetrics().density);
@@ -292,7 +312,8 @@ public class HomeActivity extends Activity {
   SharedPreferences p=Cards.prefs(this,card.id);
   RewardPlan plan=Cards.plan(this,card.id);
   Rewards.Totals totals=TILES.get(card.id);
-  if(totals==null){totals=compute(this,card);TILES.put(card.id,totals);}
+  boolean ready=totals!=null;
+  if(!ready)totals=new Rewards.Totals();
   boolean capped=!RewardPlan.CAP_NONE.equals(plan.capBasis)&&plan.capAmount>0;
   long earned=capped?totals.cappedReward:totals.reward;
   String four=p.getString("last4","");
@@ -303,33 +324,33 @@ public class HomeActivity extends Activity {
   tile.setElevation(dp(2));
   Motion.pressable(tile);
   // The tile leads with what was spent this period; the reward it earned sits under it.
-  String earnedText=plan.pointsUnit()?totals.reward+(totals.reward==1?" pt":" pts"):cash(earned);
+  String earnedText=plan.pointsUnit()?earned+(earned==1?" pt":" pts"):cash(earned);
   // Names and figures keep to one line each, shrinking a little rather than wrapping.
   int width=tileTextWidth();
   TextView name=text(card.name,17,Color.WHITE,true);fit(name,width,14);add(tile,name);
   TextView issuer=text(card.issuer+(four.isEmpty()?"":"  ···· "+four),12,Color.rgb(202,220,222),false);fit(issuer,width,11);add(tile,issuer);
   gap(tile,8);
-  TextView spent=text(cash(totals.netSpend),24,Color.WHITE,true);fit(spent,width,16);add(tile,spent);
-  TextView spentLabel=text(totals.reversed>0?"net, after "+cash(totals.reversed)+" credited":plan.calendarMonth()?"spent this month":"spent this period",11,Color.rgb(202,220,222),false);fit(spentLabel,width,9);add(tile,spentLabel);
+  TextView spent=text(ready?cash(totals.netSpend):"—",24,Color.WHITE,true);fit(spent,width,16);add(tile,spent);
+  TextView spentLabel=text(!ready?"loading…":totals.reversed>0?"net, after "+cash(totals.reversed)+" credited":plan.calendarMonth()?"spent this month":"spent this period",11,Color.rgb(202,220,222),false);fit(spentLabel,width,9);add(tile,spentLabel);
   gap(tile,6);
-  TextView reward=text(capped?earnedText+" of "+(plan.pointsUnit()?plan.capAmount+" pts":cash(plan.capAmount)):earnedText+" earned",13,ON_TILE,true);fit(reward,width,10);add(tile,reward);
+  TextView reward=text(!ready?" ":capped?earnedText+" of "+(plan.pointsUnit()?plan.capAmount+" pts":cash(plan.capAmount)):earnedText+" earned",13,ON_TILE,true);fit(reward,width,10);add(tile,reward);
   if(capped){
    ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-   bar.setMax(1000);bar.setProgress((int)Math.min(1000,earned*1000/Math.max(1,plan.capAmount)));
+   bar.setMax(1000);bar.setProgress(ready?(int)Math.min(1000,earned*1000/Math.max(1,plan.capAmount)):0);
    bar.setProgressTintList(ColorStateList.valueOf(ON_TILE));bar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(60,255,255,255)));
    LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);layout.topMargin=dp(6);
    tile.addView(bar,layout);
   }
   LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.BOTTOM);
-  if(totals.review>0)footer.addView(text("● "+totals.review+" to review",11,Color.rgb(255,173,144),true),new LinearLayout.LayoutParams(0,-2,1));
+  if(ready&&totals.review>0)footer.addView(text("● "+totals.review+" to review",11,Color.rgb(255,173,144),true),new LinearLayout.LayoutParams(0,-2,1));
   LinearLayout.LayoutParams footerLayout=new LinearLayout.LayoutParams(-1,0,1);
   footerLayout.topMargin=dp(4);
   tile.addView(footer,footerLayout);
   tile.setOnClickListener(v->open(new Intent(this,MainActivity.class).putExtra(Cards.EXTRA_CARD,card.id)));
   tile.setOnLongClickListener(v->{manage(card);return true;});
   tile.setContentDescription(card.name+", "+card.issuer+(four.isEmpty()?"":" ending "+four)+", "
-   +cash(totals.netSpend)+" net spent this period, "+earnedText+" earned"
-   +(totals.review>0?", "+totals.review+" to review":"")+". Tap to open, press and hold to manage.");
+   +(ready?cash(totals.netSpend)+" net spent this period, "+earnedText+" earned"
+   +(totals.review>0?", "+totals.review+" to review":""):"loading")+". Tap to open, press and hold to manage.");
   return tile;
  }
  View addTile(final CardBook book){

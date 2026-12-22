@@ -142,11 +142,12 @@ public final class Rewards {
   t.reward=t.cappedReward+t.baseReward;
 
   RewardPlan.Category single=plan.singleCappedRate();
-  if(RewardPlan.CAP_SPEND.equals(plan.capBasis))t.remainingSpend=Math.max(0,plan.capAmount-t.cappedSpend);
+  long countedCapped=Math.max(0,t.cappedSpend);
+  if(RewardPlan.CAP_SPEND.equals(plan.capBasis))t.remainingSpend=Math.max(0,plan.capAmount-countedCapped);
   else if(RewardPlan.CAP_REWARD.equals(plan.capBasis)&&single!=null&&!single.pointsBased()&&single.rateBps>0)
-   t.remainingSpend=Math.max(0,plan.capAmount*10000/single.rateBps-t.cappedSpend);
+   t.remainingSpend=Math.max(0,plan.capAmount*10000/single.rateBps-countedCapped);
   else if(RewardPlan.CAP_REWARD.equals(plan.capBasis)&&single!=null&&single.pointsBased()&&single.points>0)
-   t.remainingSpend=Math.max(0,plan.capAmount*single.blockPaise/single.points-t.cappedSpend);
+   t.remainingSpend=Math.max(0,plan.capAmount*single.blockPaise/single.points-countedCapped);
   if(RewardPlan.CAP_REWARD.equals(plan.capBasis))t.remainingReward=Math.max(0,plan.capAmount-t.cappedReward);
   t.netSpend=t.totalSpend-t.reversed;
   return t;

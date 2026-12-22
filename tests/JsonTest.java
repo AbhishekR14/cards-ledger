@@ -52,6 +52,12 @@ public class JsonTest {
   for(int i=0;i<Json.MAX_LENGTH+10;i++)long_.append('x');
   rejects(long_.append('"').toString(),"text past the length limit");
 
+  StringBuilder many=new StringBuilder("[");
+  for(int i=0;i<5000;i++)many.append(i>0?",":"").append('1');
+  many.append(']');
+  rejects(many.toString(),"array past the default entry limit");
+  check(((List<?>)Json.parse(many.toString(),Json.MAX_LENGTH,6000)).size()==5000,"custom limits allow larger backup arrays");
+
   checks++;
   try{Json.object("[1,2]");throw new AssertionError("accepted an array as an object");}catch(IllegalArgumentException expected){}
   return checks;

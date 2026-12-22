@@ -98,7 +98,23 @@ public class VaultTest {
   rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"plan\":\"{\\\"categories\\\":[]}\"}]}","a card whose plan is broken");
   rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":0,\"date\":\"2026-11-05\"}]}]}","an entry with no amount");
   rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\"},{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\"}]}]}","two entries with the same number");
+  rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"category\":99}]}]}","an out-of-range category");
+  rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"event\":\"dup\"},{\"id\":2,\"amountPaise\":100,\"date\":\"2026-11-05\",\"event\":\"dup\"}]}]}","duplicate message fingerprints");
+  rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"refund\":true,\"linked\":\"99\"}]}]}","a dangling refund link");
+  rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"credit\":true},{\"id\":2,\"amountPaise\":100,\"date\":\"2026-11-05\",\"refund\":true,\"linked\":\"1\"}]}]}","a refund linked to a credit");
+  rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\"},{\"id\":2,\"amountPaise\":150,\"date\":\"2026-11-05\",\"refund\":true,\"linked\":\"1\"}]}]}","a refund exceeding its purchase");
   rejects("not json at all","text that is not a backup");
+
+  // Large backups exceeding the default Json.MAX_LENGTH (200k chars) and 4096 list entries must still restore.
+  Vault.Snapshot large=new Vault.Snapshot();
+  Vault.CardData big=new Vault.CardData();
+  big.card=new CardBook.Card(1,"HSBC Live+","HSBC","",CardBook.ACCENTS[0],true);
+  big.last4="4805";big.plan=RewardPlan.hsbcLivePlus().toJson();
+  for(int i=1;i<=500;i++)big.rows.add(purchase(i,45000,1,"SWIGGY BANGALORE "+i));
+  large.cards.add(big);
+  String bigJson=Vault.encode(large);
+  check(bigJson.length()>200000,"large backup fixture exceeds default Json.MAX_LENGTH");
+  check(Vault.decode(bigJson).rowCount()==500,"a 500-row backup restores without hitting Json.MAX_LENGTH");
   return checks;
  }
  public static void main(String[] args){System.out.println("VaultTest: "+run()+" checks");}

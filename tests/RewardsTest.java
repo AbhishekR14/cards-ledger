@@ -241,6 +241,10 @@ public class RewardsTest {
   check(pointTier.milestones.get(0).label.equals("10 pts per ₹150 · Tier")&&pointTier.milestones.get(0).earned==60,"points milestones count points");
   check(pointTier.milestones.get(0).spendLeft==750000-100000,"500 points at 10 per ₹150 take ₹7,500 in all");
   check(Rewards.needed(ornge.category(1),150000)==3000000,"₹1,500 at 5% takes ₹30,000");
+  RewardPlan capSpend=new RewardPlan("sc","SC",RewardPlan.UNIT_CASHBACK,RewardPlan.CAP_SPEND,500000,0,
+   Arrays.asList(new RewardPlan.Category("Dining",1000,true,false)));
+  Rewards.Totals afterRev=Rewards.totals(Arrays.<Engine.Tx>asList(credit(906,200000,1,true,"2026-12-05")),LocalDate.of(2026,12,1),LocalDate.of(2026,12,31),capSpend);
+  check(afterRev.remainingSpend==500000,"a net-negative reversal does not inflate remaining spend above the spend cap");
   return checks;
  }
  public static void main(String[] args){System.out.println("RewardsTest: "+run()+" checks");}

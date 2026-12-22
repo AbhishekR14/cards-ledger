@@ -212,13 +212,14 @@ public final class RewardPlan {
   for(Object entry:rows){
    Map<String,Object> row=Json.asObject(entry);
    long points=Json.number(row,"points",0),block=Json.number(row,"blockPaise",0);
-   long rate=Json.number(row,"rateBps",-1);
-   if(rate<0)rate=points>0?0:0;
+   boolean hasRate=row.containsKey("rateBps");
+   long rate=hasRate?Json.number(row,"rateBps",-1):0;
+   if(hasRate&&(rate<0||rate>MAX_RATE_BPS))throw new IllegalArgumentException("Enter a rate from 0% to 100%.");
    List<String> merchants=new ArrayList<>();
    for(Object merchant:Json.children(row,"merchants"))if(merchant instanceof String&&!((String)merchant).trim().isEmpty())merchants.add(((String)merchant).trim());
    categories.add(new Category(
     Json.text(row,"name",""),
-    (int)Math.max(0,Math.min(MAX_RATE_BPS,rate)),
+    (int)rate,
     points,block,
     Json.flag(row,"capped",false),
     !"floor".equals(Json.text(row,"rounding","round")),

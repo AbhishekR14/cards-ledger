@@ -132,14 +132,15 @@ public final class Alerts {
   StringBuilder body=new StringBuilder();
   for(SmsCapture.Part part:parts){
    if(part==null)return null;
-   body.append(part.body).append(' ');
+   body.append(part.body);
    if(body.length()>8000)break;
   }
+  String text=body.toString().replace('\u00a0',' ').replace("\u200b","");
   for(Target target:targets){
-   if(!accepts(first.sender,body.toString(),target))continue;
+   if(!accepts(first.sender,text,target))continue;
    SmsCapture.Candidate candidate=SmsCapture.collect(withGate(parts,target.issuer),target.last4,started,received,subscription);
-   if(candidate!=null){name(candidate.transaction,body.toString());return new SmsMatch(target.cardId,candidate);}
-   SmsMatch posted=creditSms(parts,body.toString(),target,started,received,subscription);
+   if(candidate!=null){name(candidate.transaction,text);return new SmsMatch(target.cardId,candidate);}
+   SmsMatch posted=creditSms(parts,text,target,started,received,subscription);
    if(posted!=null)return posted;
   }
   return null;

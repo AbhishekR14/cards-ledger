@@ -14,7 +14,7 @@ import java.util.*;
  */
 public final class Vault {
  public static final String FORMAT="cards-ledger-backup-v1";
- public static final int MAX_CARDS=CardBook.MAX_CARDS,MAX_ROWS=60000;
+ public static final int MAX_CARDS=CardBook.MAX_CARDS,MAX_ROWS=60000,MAX_FILE_LENGTH=40_000_000;
  private Vault(){}
 
  /** One card: its place in the grid, its settings, its ledger and its mappings. */
@@ -83,7 +83,7 @@ public final class Vault {
 
  /** Reads a backup, or explains why it cannot be read. */
  public static Snapshot decode(String text){
-  Map<String,Object> source=Json.object(text);
+  Map<String,Object> source=Json.object(text,MAX_FILE_LENGTH,MAX_ROWS);
   if(!FORMAT.equals(Json.text(source,"format","")))
    throw new IllegalArgumentException("This is not a Cards Ledger backup of the whole app.");
   Snapshot snapshot=new Snapshot();
@@ -100,10 +100,14 @@ public final class Vault {
    int id=(int)Json.number(card,"id",0);
    if(id<=0||!ids.add(id))throw new IllegalArgumentException("The backup has two cards with the same number.");
    CardData data=new CardData();
-   data.card=new CardBook.Card(id,
-    Json.text(card,"name","Card "+id),
-    Json.text(card,"issuer",""),
-    Json.text(card,"senders",""),
+   String name=Json.text(card,"name","Card "+id).trim();
+   if(name.isEmpty())name="Card "+id;
+   if(name.length()>CardBook.MAX_NAME)name=name.substring(0,CardBook.MAX_NAME);
+   String issuer=Json.text(card,"issuer","").trim();
+   if(issuer.length()>CardBook.MAX_ISSUER)issuer=issuer.substring(0,CardBook.MAX_ISSUER);
+   String senders=Json.text(card,"senders","").trim();
+   if(senders.length()>CardBook.MAX_SENDERS)senders=senders.substring(0,CardBook.MAX_SENDERS);
+   data.card=new CardBook.Card(id,name,issuer,senders,
     (int)Json.number(card,"accent",CardBook.ACCENTS[0]),
     Json.flag(card,"capture",true));
    data.last4=Json.text(card,"last4","");
@@ -115,6 +119,8 @@ public final class Vault {
    if(data.statementDay<0||data.statementDay>31)throw new IllegalArgumentException("A card in the backup has an impossible statement day.");
    if(!data.plan.isEmpty())RewardPlan.fromJson(data.plan);
    Set<Long> rowIds=new HashSet<>();
+   Set<String> events=new HashSet<>();
+   Map<Long,Rows.Row> purchases=new HashMap<>();
    for(Object value:Json.children(card,"transactions")){
     if(++rows>MAX_ROWS)throw new IllegalArgumentException("The backup holds too many transactions.");
     Rows.Row row=new Rows.Row();
@@ -135,14 +141,31 @@ public final class Vault {
     row.credit=Json.flag(stored,"credit",false);
     if(row.id<=0||!rowIds.add(row.id))throw new IllegalArgumentException("A card in the backup has two transactions with the same number.");
     if(row.amount<=0||row.amount>1000000000L)throw new IllegalArgumentException("A transaction in the backup has an impossible amount.");
+    if(row.category<0||row.category>RewardPlan.MAX_CATEGORIES)throw new IllegalArgumentException("A transaction in the backup has an invalid category.");
     if(row.merchant.length()>90||row.source.length()>100)throw new IllegalArgumentException("A transaction in the backup is malformed.");
+    if(!row.event.isEmpty()&&!events.add(row.event))throw new IllegalArgumentException("A card in the backup has two transactions with the same message fingerprint.");
+    if(row.active&&!row.refund&&!row.credit)purchases.put(row.id,row);
     data.rows.add(row);
+   }
+   Map<Long,Long> refunded=new HashMap<>();
+   for(Engine.Tx row:data.rows){
+    if(!row.active||row.linked.isEmpty())continue;
+    if(!row.refund)throw new IllegalArgumentException("A non-refund entry in the backup links to another purchase.");
+    long target;
+    try{target=Long.parseLong(row.linked);}catch(NumberFormatException e){throw new IllegalArgumentException("A refund in the backup has an invalid link.");}
+    Rows.Row original=purchases.get(target);
+    if(original==null)throw new IllegalArgumentException("A refund in the backup links to a missing purchase.");
+    if(row.active){
+     long sum=(refunded.containsKey(target)?refunded.get(target):0L)+row.amount;
+     if(sum>original.amount)throw new IllegalArgumentException("A refund in the backup exceeds its purchase.");
+     refunded.put(target,sum);
+    }
    }
    for(Object value:Json.children(card,"merchants")){
     Map<String,Object> rule=Json.asObject(value);
     String merchant=Json.text(rule,"merchant","").trim();
     int category=(int)Json.number(rule,"category",0);
-    if(merchant.isEmpty()||merchant.length()>90||category<=0)continue;
+    if(merchant.isEmpty()||merchant.length()>90||category<=0||category>RewardPlan.MAX_CATEGORIES)continue;
     data.rules.put(merchant,category);
    }
    snapshot.cards.add(data);

@@ -14,14 +14,15 @@ import java.util.*;
  * nesting depth; anything malformed raises {@link IllegalArgumentException} with a position.
  */
 public final class Json {
- public static final int MAX_LENGTH=200000,MAX_DEPTH=24;
- private final String text; private int at;
- private Json(String text){this.text=text;}
+ public static final int MAX_LENGTH=200000,MAX_LIST_ENTRIES=4096,MAX_DEPTH=24;
+ private final String text; private final int maxLength,maxEntries; private int at;
+ private Json(String text,int maxLength,int maxEntries){this.text=text;this.maxLength=maxLength;this.maxEntries=maxEntries;}
 
- public static Object parse(String text){
+ public static Object parse(String text){return parse(text,MAX_LENGTH,MAX_LIST_ENTRIES);}
+ public static Object parse(String text,int maxLength,int maxEntries){
   if(text==null)throw new IllegalArgumentException("No text to read");
-  if(text.length()>MAX_LENGTH)throw new IllegalArgumentException("Text is too long");
-  Json reader=new Json(text);
+  if(text.length()>maxLength)throw new IllegalArgumentException("Text is too long");
+  Json reader=new Json(text,maxLength,maxEntries);
   reader.space();
   Object value=reader.value(0);
   reader.space();
@@ -29,8 +30,9 @@ public final class Json {
   return value;
  }
  /** Reads a value that must be a JSON object. */
- public static Map<String,Object> object(String text){
-  Object value=parse(text);
+ public static Map<String,Object> object(String text){return object(text,MAX_LENGTH,MAX_LIST_ENTRIES);}
+ public static Map<String,Object> object(String text,int maxLength,int maxEntries){
+  Object value=parse(text,maxLength,maxEntries);
   if(!(value instanceof Map))throw new IllegalArgumentException("Expected a JSON object");
   @SuppressWarnings("unchecked") Map<String,Object> map=(Map<String,Object>)value;
   return map;
@@ -81,7 +83,7 @@ public final class Json {
   if(peek()==']'){at++;return out;}
   while(true){
    space();
-   if(out.size()>=4096)throw error("Too many entries");
+   if(out.size()>=maxEntries)throw error("Too many entries");
    out.add(value(depth+1));
    space();
    char c=peek();
@@ -119,7 +121,7 @@ public final class Json {
     }
     default:throw error("Unknown escape '\\"+escape+"'");
    }
-   if(out.length()>MAX_LENGTH)throw error("String is too long");
+   if(out.length()>maxLength)throw error("String is too long");
   }
  }
  private Object number(){

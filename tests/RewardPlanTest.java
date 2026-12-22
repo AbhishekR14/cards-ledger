@@ -134,6 +134,8 @@ public class RewardPlanTest {
   check(RewardPlan.fromJson(ornge.withPeriod(RewardPlan.PERIOD_CALENDAR).toJson()).calendarMonth(),"any plan can be set to a calendar month");
   check(ornge.withPeriod(RewardPlan.PERIOD_CALENDAR).withCap(0).withName("Mine").calendarMonth(),"renaming or re-capping keeps the period");
   rejects("{\"period\":\"weekly\",\"categories\":[{\"name\":\"A\",\"rateBps\":100}]}","an unknown cashback period");
+  rejects("{\"categories\":[{\"name\":\"A\",\"rateBps\":99999}]}","a rate above 100%");
+  rejects("{\"categories\":[{\"name\":\"A\",\"rateBps\":-10}]}","a negative rate");
   return checks;
  }
  public static void main(String[] args){System.out.println("RewardPlanTest: "+run()+" checks");}

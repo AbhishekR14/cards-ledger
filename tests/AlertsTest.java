@@ -155,6 +155,10 @@ public class AlertsTest {
   check(Alerts.routeSms(java.util.Arrays.asList(new SmsCapture.Part("VM-HDFCBK","INR 100 spent on HDFC Bank Card ending 5678 at CAFE",NOW)),NOW-1000,NOW,-1,CARDS)==null,
    "an SMS from a bank with no card is ignored");
   check(Alerts.routeSms(null,NOW-1000,NOW,-1,CARDS)==null,"no parts means no match");
+  Alerts.SmsMatch splitIssuer=Alerts.routeSms(java.util.Arrays.asList(
+   new SmsCapture.Part("VK-MSG","Rs.500 spent on HD",NOW),
+   new SmsCapture.Part("VK-MSG","FC Bank Card x1234 at SWIGGY on 21-11-2026.",NOW)),NOW-1000,NOW,1,hdfc);
+  check(splitIssuer!=null&&splitIssuer.cardId==9&&splitIssuer.candidate.transaction.amount==50000,"multipart SMS split inside bank name still routes");
 
   return checks;
  }

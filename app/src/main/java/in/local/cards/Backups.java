@@ -65,7 +65,7 @@ public final class Backups {
    LocalDate today=LocalDate.now(ZONE);
    try{
     Vault.Snapshot snapshot=Cards.snapshot(context);
-    if(snapshot.rowCount()==0&&!asked){g.edit().putString(LAST_DAY,today.toString()).remove(ERROR).apply();return false;}
+    if(snapshot.rowCount()==0&&!asked){g.edit().remove(ERROR).apply();return false;}
     byte[] bytes=Vault.encode(snapshot).getBytes(StandardCharsets.UTF_8);
     ContentResolver resolver=context.getContentResolver();
     Map<String,Uri> existing=children(context,tree);

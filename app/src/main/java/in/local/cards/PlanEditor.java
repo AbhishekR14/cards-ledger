@@ -128,17 +128,28 @@ final class PlanEditor {
    new String[]{"No cap","Cap the rewards earned","Cap the qualifying spend"}));
   basis.setSelection(RewardPlan.CAP_SPEND.equals(plan.capBasis)?2:RewardPlan.CAP_REWARD.equals(plan.capBasis)?1:0);
   host.add(l,basis);host.gap(l,10);
-  final EditText amount=host.input(l,"Cap amount per period",plan.capAmount>0?host.BigDecimalValue(plan.capAmount):"",8194);
+  boolean pointsCap=plan.pointsUnit()&&RewardPlan.CAP_REWARD.equals(plan.capBasis);
+  final EditText amount=host.input(l,"Cap amount per period",
+   plan.capAmount>0?(pointsCap?String.valueOf(plan.capAmount):host.BigDecimalValue(plan.capAmount)):"",
+   pointsCap?2:8194);
+  android.widget.AdapterView.OnItemSelectedListener capType=new android.widget.AdapterView.OnItemSelectedListener(){
+   public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int pos,long id){amount.setInputType(unit.getSelectedItemPosition()==1&&basis.getSelectedItemPosition()==1?2:8194);}
+   public void onNothingSelected(android.widget.AdapterView<?> parent){}
+  };
+  unit.setOnItemSelectedListener(capType);
+  basis.setOnItemSelectedListener(capType);
   host.add(l,host.text("A reward cap is the most this card pays in a period. A spend cap is the most spend that earns the accelerated rate. Only categories marked as sharing the cap count towards it.",12,host.MUTED,false));
   new AlertDialog.Builder(host).setTitle("Cap and reward unit").setView(host.scrolled(l))
    .setNegativeButton("Cancel",(d,w)->open())
    .setPositiveButton("Save",(d,w)->{
     try{
      String chosen=basis.getSelectedItemPosition()==2?RewardPlan.CAP_SPEND:basis.getSelectedItemPosition()==1?RewardPlan.CAP_REWARD:RewardPlan.CAP_NONE;
-     long capAmount=RewardPlan.CAP_NONE.equals(chosen)?0:Engine.money(amount.getText().toString().trim());
+     boolean isPoints=unit.getSelectedItemPosition()==1;
+     long capAmount=RewardPlan.CAP_NONE.equals(chosen)?0
+      :(isPoints&&RewardPlan.CAP_REWARD.equals(chosen)?whole(amount.getText().toString()):Engine.money(amount.getText().toString().trim()));
      String text=value.getText().toString().trim();
      long pointValue=text.isEmpty()?0:Engine.money(text);
-     save(new RewardPlan(host.plan.id,host.plan.name,unit.getSelectedItemPosition()==1?RewardPlan.UNIT_POINTS:RewardPlan.UNIT_CASHBACK,
+     save(new RewardPlan(host.plan.id,host.plan.name,isPoints?RewardPlan.UNIT_POINTS:RewardPlan.UNIT_CASHBACK,
       chosen,capAmount,pointValue,host.plan.categories,host.plan.period));
      open();
     }catch(IllegalArgumentException error){host.toast(error.getMessage());open();
