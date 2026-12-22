@@ -75,7 +75,7 @@ public class HomeActivity extends Activity {
  void styleSystemBars(){
   if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);}
   if(Build.VERSION.SDK_INT>=30){
-   WindowInsetsController c=getWindow().getInsetsController();
+   WindowInsetsController c=getWindow().getDecorView().getWindowInsetsController();
    if(c!=null){int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;c.setSystemBarsAppearance(darkMode?0:mask,mask);}
   }else getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
  }
@@ -133,7 +133,7 @@ public class HomeActivity extends Activity {
  static int[] place(View tile){View row=(View)tile.getParent();return new int[]{row.getLeft()+tile.getLeft(),row.getTop()+tile.getTop()};}
  @SuppressWarnings("deprecation")
  static int[] systemBarInsets(WindowInsets insets){
-  if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());return new int[]{bars.top,bars.bottom};}
+  if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());return new int[]{bars.top,bars.bottom};}
   return new int[]{insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetBottom()};
  }
  void draw(){
@@ -225,7 +225,9 @@ public class HomeActivity extends Activity {
     layout.bottomMargin=dp(12);
     if(column==1)layout.setMarginStart(dp(12));
     if(i+column<tiles.size()){View tile=tiles.get(i+column);tile.setMinimumHeight(dp(TILE_HEIGHT));row.addView(tile,layout);}
-    else row.addView(new View(this),layout);
+    // The empty half of a short last row is a Space: a plain view takes all the height it is
+    // offered, which stretched every tile on a grid shorter than the screen.
+    else row.addView(new Space(this),layout);
    }
    add(body,row);rows.add(row);
   }

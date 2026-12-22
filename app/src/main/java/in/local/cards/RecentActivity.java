@@ -58,7 +58,7 @@ public class RecentActivity extends Activity {
  void styleSystemBars(){
   if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);}
   if(Build.VERSION.SDK_INT>=30){
-   WindowInsetsController c=getWindow().getInsetsController();
+   WindowInsetsController c=getWindow().getDecorView().getWindowInsetsController();
    if(c!=null){int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;c.setSystemBarsAppearance(darkMode?0:mask,mask);}
   }else getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
  }

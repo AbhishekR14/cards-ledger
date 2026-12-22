@@ -18,7 +18,10 @@ import java.util.regex.*;
  */
 public final class Credits {
  private static final Pattern REJECT=Pattern.compile("(?i)\\b(otp|one.time.password|verification.code|declined|failed|unsuccessful|attempt|blocked|cancelled)\\b");
- private static final Pattern PROMO=Pattern.compile("(?i)\\b(congrats|congratulations|get\\s+(?:a\\s+)?credit|offer|win|when\\s+you\\s+spend|eligible\\s+(?:for|to)|pre.?approved|pending\\s+payment|payment\\s+due|amount\\s+due|min(?:imum)?\\s+due|total\\s+due|bill\\s+due)\\b");
+ private static final Pattern PROMO=Pattern.compile("(?i)\\b(congrats|congratulations|get\\s+(?:a\\s+)?credit|offer|win|when\\s+you\\s+spend|eligible\\s+(?:for|to)|pre.?approved)\\b");
+ /** Due-amount wording, which a payment confirmation may also quote, as in "Total due: Rs.0". */
+ private static final Pattern DUE=Pattern.compile("(?i)\\b(pending\\s+payment|payment\\s+due|amount\\s+due|min(?:imum)?\\s+due|total\\s+due|bill\\s+due)\\b");
+ private static final Pattern RECEIVED=Pattern.compile("(?i)\\b(received|thank\\s+you)\\b");
  /** The purchase parser owns refunds against a purchase, so they are not credits here. */
  private static final Pattern REFUND=Pattern.compile("(?i)\\b(refund(?:ed)?|reversal|reversed)\\b");
  private static final Pattern SPEND=Pattern.compile("(?i)\\b(spent|debited|charged|purchase)\\b");
@@ -50,6 +53,7 @@ public final class Credits {
   String all=(context==null?"":context)+" "+body;
   if(REJECT.matcher(all).find())return null;
   if(PROMO.matcher(body).find())return null;
+  if(DUE.matcher(body).find()&&!RECEIVED.matcher(body).find())return null;
   if(REFUND.matcher(body).find())return null;
   if(SPEND.matcher(body).find())return null;
   if(!CREDIT.matcher(body).find())return null;

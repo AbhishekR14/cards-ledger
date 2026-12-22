@@ -3,6 +3,30 @@
 All notable changes to Cards Ledger are recorded here. The project follows
 [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+
+- Home tiles no longer stretch to fill the screen when the grid has an odd number of tiles, as with
+  no cards or two cards.
+- A capital letter in the statement-day help in a card's Settings.
+- Amounts at the end of a sentence, as in "INR 1,234.50.", keep their rupees and paise, and an
+  available-limit figure before the purchase amount is no longer taken for it.
+- Safety footers such as "Never share your OTP" and "will appear in your statement" no longer drop
+  a purchase alert, while a declined or failed transaction is still ignored.
+- Promotional "get credit" messages are no longer recorded as payments; a payment confirmation
+  that quotes the total or minimum due still is.
+- Whole-app backups larger than about 450 transactions restore again. A refund whose purchase was
+  deleted or marked as a payment restores unlinked, for review, instead of stopping the restore.
+- A card's own backup now carries its reward plan and merchant categories.
+- Points caps are whole points, and spend caps accept amounts above ₹1,00,000.
+- The screens draw under the system bars on Android 15 without hiding content behind the keyboard,
+  and the home grid works out each card's figures off the main thread.
+
+### Added
+
+- **UI tests** in `uitest/`: the real screens and SMS capture, run on Robolectric without a phone.
+
 ## 1.2.0
 
 ### Added

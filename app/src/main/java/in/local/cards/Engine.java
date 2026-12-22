@@ -28,7 +28,7 @@ public final class Engine {
   if(first!=null&&first.find())return first;
   return null;
  }
- private static final Pattern MERCHANT=Pattern.compile("(?i)\\b(?:at|towards|merchant[: ]+)\\s+(.+?)(?=\\s+(?:on|dated|for INR|using|avl|available|avbl|not you|not u|if not|ref(?:erence)?|txn|transaction|has been|was credited|is credited|credited)\\b|[.;\\n]|$)");
+ private static final Pattern MERCHANT=Pattern.compile("(?i)\\b(?:at|towards|merchant[: ]+)\\s+(.+?)(?=\\s+(?:on|dated|for INR|using|avl|available|avbl|not you|not u|if not|ref(?:erence)?|txn|transaction|has been|was credited|is credited|credited|was|declined|failed|unsuccessful|blocked|cancelled)\\b|[.;\\n]|$)");
  private static final Pattern DISCLAIMERS=Pattern.compile("(?i)(?:(?:do\\s+not|don'?t|never)\\s+share\\s+(?:this\\s+|your\\s+)?(?:otp|pin|cvv|password)[^.\\n]*|will\\s+(?:appear|reflect)\\s+(?:in|on)\\s+your\\s+(?:next\\s+)?statement[^.\\n]*)");
  private static final Pattern REJECT_WORDS=Pattern.compile("(?i)\\b(otp|one.time.password|verification.code|declined|failed|unsuccessful|attempt|blocked|cancelled)\\b");
  private static final Pattern REFUND_WORDS=Pattern.compile("(?i)\\b(refund(?:ed)?|reversal|reversed)\\b");

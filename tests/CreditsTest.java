@@ -57,6 +57,10 @@ public class CreditsTest {
   check(sms.candidate.event.equals(same.candidate.event),"the same message fingerprints the same way, so it is not added twice");
   check(read("Congrats! Get credit of Rs.500 on your Credit Card XX1001 when you spend today.")==null,"promotional credit offer is not a posted credit");
   check(read("You have a credit of Rs. 5000 on Credit Card XX1001 pending payment due.")==null,"pending payment due notice is not a posted credit");
+  Credits.Posted paidWithDue=read("Payment of Rs.5,000.00 received on your Credit Card XX1001. Total due: Rs.0.00. Thank you.");
+  check(paidWithDue!=null&&paidWithDue.amount==500000,"a received payment that quotes the total due is still a credit");
+  Credits.Posted paidMinDue=read("We have received payment of Rs.2,000 towards your Credit Card XX1001. Minimum due is now Rs.0.");
+  check(paidMinDue!=null&&paidMinDue.amount==200000,"a received payment that quotes the minimum due is still a credit");
   Credits.Posted trailingDot=read("Payment of INR 5,000.00. received towards Credit Card XX1001.");
   check(trailingDot!=null&&trailingDot.amount==500000,"payment amount followed by period keeps full amount");
   check(Alerts.routeSms(Arrays.asList(new in.local.cards.SmsCapture.Part("AD-ICICIB","Payment of INR 1,000.00 received on your ICICI Bank Credit Card XX1001.",NOW)),NOW+9000,NOW,-1,cards)==null,

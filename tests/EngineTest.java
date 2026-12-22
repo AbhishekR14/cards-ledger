@@ -113,6 +113,9 @@ public class EngineTest {
   check(refundMerch!=null&&!refundMerch.refund&&refundMerch.merchant.equals("Refund Coffee"),"merchant named Refund does not turn a purchase into a refund");
   Engine.Parsed failedMerch=Engine.parse("AX-HSBCBK","Rs.1,200 spent on HSBC card ending 1234 at FAILED ART GALLERY on 30/10/2026.","1234",now);
   check(failedMerch!=null&&failedMerch.amount==120000,"reject word inside merchant name does not drop a valid spend");
+  check(Engine.parse("AX-HSBCBK","Your HSBC Credit Card ending 1234 transaction of INR 500 at AMAZON was declined.","1234",now)==null,"a decline after the merchant is still rejected");
+  check(Engine.parse("AX-HSBCBK","Transaction of INR 2,000 at FLIPKART declined on your HSBC Credit Card ending 1234.","1234",now)==null,"a merchant followed by declined is still rejected");
+  check(Engine.parse("AX-HSBCBK","Txn of INR 900 at ZOMATO failed on HSBC Credit Card ending 1234 due to insufficient limit","1234",now)==null,"a merchant followed by failed is still rejected");
   Engine.Parsed refClean=Engine.parse("AX-HSBCBK","Refund of Rs.499.00 for your transaction at SWIGGY has been credited to your HSBC card ending 1234 on 30/10/2026.","1234",now);
   check(refClean!=null&&refClean.refund&&refClean.merchant.equals("SWIGGY"),"refund merchant stops before 'has been credited'");
   checks+=SmsCaptureTest.run();

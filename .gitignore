@@ -50,3 +50,7 @@ Desktop.ini
 
 # Chat attachments are copied into reviewed documentation assets as needed
 /.codex-remote-attachments/
+
+# UI test build output
+/uitest/build/
+/uitest/.gradle/

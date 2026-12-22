@@ -100,8 +100,10 @@ public class VaultTest {
   rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\"},{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\"}]}]}","two entries with the same number");
   rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"category\":99}]}]}","an out-of-range category");
   rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"event\":\"dup\"},{\"id\":2,\"amountPaise\":100,\"date\":\"2026-11-05\",\"event\":\"dup\"}]}]}","duplicate message fingerprints");
-  rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"refund\":true,\"linked\":\"99\"}]}]}","a dangling refund link");
-  rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"credit\":true},{\"id\":2,\"amountPaise\":100,\"date\":\"2026-11-05\",\"refund\":true,\"linked\":\"1\"}]}]}","a refund linked to a credit");
+  Engine.Tx dangling=Vault.decode("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"refund\":true,\"linked\":\"99\",\"confirmed\":true}]}]}").cards.get(0).rows.get(0);
+  check(dangling.linked.isEmpty()&&!dangling.confirmed,"a refund linking to a missing purchase restores unlinked, for review");
+  Engine.Tx toCredit=Vault.decode("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\",\"credit\":true},{\"id\":2,\"amountPaise\":100,\"date\":\"2026-11-05\",\"refund\":true,\"linked\":\"1\",\"confirmed\":true}]}]}").cards.get(0).rows.get(1);
+  check(toCredit.linked.isEmpty()&&!toCredit.confirmed,"a refund linking to a payment restores unlinked, for review");
   rejects("{\"format\":\"cards-ledger-backup-v1\",\"cards\":[{\"id\":1,\"transactions\":[{\"id\":1,\"amountPaise\":100,\"date\":\"2026-11-05\"},{\"id\":2,\"amountPaise\":150,\"date\":\"2026-11-05\",\"refund\":true,\"linked\":\"1\"}]}]}","a refund exceeding its purchase");
   rejects("not json at all","text that is not a backup");
 

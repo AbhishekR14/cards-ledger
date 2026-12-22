@@ -154,7 +154,8 @@ public final class Vault {
     long target;
     try{target=Long.parseLong(row.linked);}catch(NumberFormatException e){throw new IllegalArgumentException("A refund in the backup has an invalid link.");}
     Rows.Row original=purchases.get(target);
-    if(original==null)throw new IllegalArgumentException("A refund in the backup links to a missing purchase.");
+    // The purchase was deleted or marked as a payment: the refund returns to review.
+    if(original==null){row.linked="";row.confirmed=false;continue;}
     if(row.active){
      long sum=(refunded.containsKey(target)?refunded.get(target):0L)+row.amount;
      if(sum>original.amount)throw new IllegalArgumentException("A refund in the backup exceeds its purchase.");
