@@ -216,21 +216,33 @@ Some things no plan can work out on its own:
 
 ## Payments and credits
 
-Money paid **to** a card is recorded alongside its spending. A credit is one of two things, and you
-choose which:
+Money paid **to** a card is recorded alongside its spending. How an alert is worded decides what
+happens to it:
 
-- **A bill payment.** This is the default. It changes neither spend nor rewards and shows on the
-  Overview's *Paid to the card* line.
-- **A reversal.** Money given back for spending in a category. Choose that category on the credit
-  and it comes off that category's spend in the period it posts, taking that much cashback or points
-  back with it. The Overview shows it as *Reversed by credits*, and the card's net spend and tile
-  drop by it. A period that reverses more than it spent in a tier shows that tier's reward below
-  zero, as a statement's clawback does.
+| The alert | What the app does | Effect on spend and rewards |
+| --- | --- | --- |
+| **A bill payment**: "Payment of Rs.640 received on your card" | Records it on the Overview's *Paid to the card* line | None, even when a purchase cost exactly the same |
+| **Any other credit**: "Rs.640 credited to your card" | Suggests a reversal when it matches a purchase, and otherwise records it like a payment | A reversal takes its amount off a category |
+| **A refund**: the alert says refund, reversal or reversed | Waits in review until you link it to its purchase | None until linked, then it reduces that purchase |
 
-An alert that says a payment was received is always recorded as a bill payment. When any other credit
-arrives for exactly the amount of a purchase made on the same card in the previous 60 days, it takes
-that purchase's category as a **suggestion** and is flagged for review. Confirm it if the purchase was
-reversed; set it back to *Not a reversal* if the amounts only happened to match.
+### Reversals
+
+A reversal is money given back for spending in a category. It comes off that category's spend in the
+period it posts, and takes that much cashback or points back with it. For example, ₹1,000 of dining
+at 10% earns ₹100; a ₹400 reversal leaves ₹600 of spend and ₹60 earned.
+
+The Overview shows it as *Reversed by credits*, and the card's net spend and tile drop by it. A
+period that reverses more than it spent in a tier shows that tier's reward below zero, as a
+statement's clawback does.
+
+When a credit that is not a bill payment arrives for exactly the amount of a purchase made on the
+same card in the previous 60 days, it takes that purchase's category as a **suggestion** and is
+flagged for review. The suggestion counts straight away. Confirm it if the purchase was reversed, or
+set it to *Not a reversal* if the amounts only happened to match. A credit for part of a purchase is
+not suggested: open it and choose the category yourself.
+
+Payments that version 1.2.0 or earlier suggested as reversals keep that suggestion until you change
+it.
 
 To record a credit by hand, use **Add purchase** and tick *Money paid to the card, not spent*.
 
@@ -243,7 +255,8 @@ To record a credit by hand, use **Add purchase** and tick *Money paid to the car
 - **Possible duplicates** (the same amount at the same merchant within two minutes), which are
   left out until you keep or delete one;
 - **Refunds** whose message names a refund, which reduce spend once linked to the purchase they
-  reverse; a refund posted in a later period corrects the original period;
+  reverse; a refund posted in a later period corrects the original period. Deleting the purchase, or
+  marking it as money paid to the card, unlinks its refunds;
 - **Suggested reversals**, described above.
 
 Estimates do not model bank rounding to the paise, delayed posting, fee waivers or welcome offers.
@@ -254,11 +267,15 @@ Changing a card's period, cap or rates recalculates its whole history.
 | Backup | Where | What it holds |
 | --- | --- | --- |
 | **Everything** | Home → **Settings → Back up everything** | Every card with its transactions, refunds, credits, merchant mappings, reward plan and settings, and the theme |
-| **One card** | Card → **Settings → Export backup** | That card's transactions and settings |
+| **One card** | Card → **Settings → Export backup** | That card's transactions, merchant mappings, reward plan and settings |
 
 **Restore everything** replaces what is on the phone with the file's contents, so after reinstalling
 the app is exactly as it was. Capture stays off after a restore until you turn it on again. A
-one-card backup restores into an empty card.
+one-card backup restores into an empty card. One exported before 1.2.1 holds no reward plan or
+merchant mappings, so set those again after restoring it.
+
+Version 1.2.0 could not restore a backup of more than about 450 transactions. Those files are intact:
+1.2.1 and later restore them.
 
 Backups are plain JSON and contain financial data. Keep them somewhere private.
 

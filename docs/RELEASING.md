@@ -23,6 +23,10 @@ keytool -genkeypair -keystore cards-ledger-release.p12 -storetype PKCS12 \
   -dname "CN=Cards Ledger"
 ```
 
+On Windows, `build.ps1` may already have made a key at `.signing/personal-release.p12`, with its
+password in `.signing/key-password.txt`. Use that one if local builds are installed on a phone, so
+that releases install over them.
+
 Then add two repository secrets under **Settings → Secrets and variables → Actions**:
 
 | Secret | Value |
@@ -30,17 +34,24 @@ Then add two repository secrets under **Settings → Secrets and variables → A
 | `ANDROID_KEYSTORE_BASE64` | The keystore file, base64-encoded (`base64 -w0 cards-ledger-release.p12`) |
 | `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
 
+In PowerShell, this copies the encoded keystore to the clipboard:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\.signing\personal-release.p12")) | Set-Clipboard
+```
+
 Store the keystore and password somewhere other than the repository. If the key is lost, users will
 have to uninstall and restore from a backup to move to a release signed with a new one.
 
 Without these secrets the workflow still publishes, signing with a key generated for that run, and
-says so in the release notes.
+says so in the release notes. Such a release cannot be installed over an earlier one, and the next
+release cannot be installed over it.
 
 ## Publishing a release
 
 1. Update `versionName` and `versionCode` in the manifest.
 2. Add the release's changes to `CHANGELOG.md`, and update `.github/RELEASE_NOTES.md`.
-3. Run the tests: `./tools/test.sh`.
+3. Run the tests: `./tools/test.sh`, and `gradle -p uitest test` for the interface.
 4. Commit and push to `main`, then start the release in either of two ways:
    - **From GitHub:** open **Actions → Build and publish APK release → Run workflow**, choose
      `main` and enter the version, such as `1.0.0`. The workflow creates the `v1.0.0` tag itself.

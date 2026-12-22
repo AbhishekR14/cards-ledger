@@ -11,6 +11,10 @@
 - **Caps:** points caps are whole points, and spend caps can go above ₹1,00,000.
 - **Layout:** home tiles keep one size.
 
+**Updating from 1.2.0:** this version will not install over it, because 1.2.0 was signed with a key made
+only for that release. Use **Settings → Back up everything**, check that the file is saved outside the
+app, uninstall, install 1.2.1, choose **Restore everything** and turn capture on again.
+
 ---
 
 Track spending and rewards across all your credit cards, offline and on your phone.

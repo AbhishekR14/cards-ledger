@@ -25,6 +25,7 @@ Use synthetic alerts for anything you paste, and never make a purchase only to t
 - [ ] A real purchase alert appears once, on the right card, with the right amount, merchant and date.
 - [ ] An OTP, a declined transaction and a statement reminder are not recorded.
 - [ ] A bill payment alert is recorded as *Paid to the card* and does not change the reward.
+- [ ] A bill payment of exactly a purchase's amount reverses nothing and asks for no review.
 - [ ] With two cards at one bank, each alert lands on the card whose digits it names.
 
 ## Ledger
@@ -40,7 +41,12 @@ Use synthetic alerts for anything you paste, and never make a purchase only to t
 
 - [ ] **Back up everything** writes a file; after uninstalling and reinstalling, **Restore
       everything** brings back every card, transaction, mapping and plan, and the theme.
-- [ ] A one-card backup restores into an empty card.
+- [ ] A one-card backup restores into an empty card, with its reward plan and merchant mappings.
+
+## Layout
+
+- [ ] On Android 15, the keyboard does not cover the lower fields in a card's Settings, and nothing
+      sits under the status or navigation bar.
 
 ## Accessibility
 

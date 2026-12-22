@@ -29,8 +29,8 @@ stays on your phone.
   PhonePe HDFC Ultimo, Axis NEO, IDFC FIRST Millennia, Scapia Federal, HDFC Regalia Gold and IndusInd Tiger.
 - **Milestones.** Each capped tier shows what it has earned, what is left and how much more spend
   reaches the cap. Cards that count cashback by calendar month but bill mid-month show both.
-- **Payments and reversals.** Bill payments are recorded without touching rewards; a credit that
-  reverses a purchase takes that category's cashback or points back with it.
+- **Payments and reversals.** Bill payments never touch rewards. Other credits that match a purchase
+  are suggested as reversals, which take that category's cashback or points back.
 - **Recent across cards.** One timeline of every card's transactions, newest first, with filters for
   anything to review and for credits.
 - **A review queue.** Unknown merchants, suggested categories, possible duplicates and unlinked
