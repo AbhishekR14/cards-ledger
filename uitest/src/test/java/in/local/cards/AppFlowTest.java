@@ -239,12 +239,7 @@ public class AppFlowTest {
     shot(m, "11-hdfc-activity-with-payment");
   }
 
-  /**
-   * Open question: a bill payment of exactly a purchase's amount is taken as reversing that
-   * purchase, which takes its reward back until reviewed. DEVICE-TESTING.md expects a bill payment
-   * never to change the reward. Remove @Ignore once the intended behaviour is settled.
-   */
-  @Ignore("Bill payment equal to a purchase reverses it; intended behaviour not yet decided")
+  /** A bill payment never reverses a purchase, even one of exactly its amount. */
   @Test public void billPaymentEqualToAPurchaseLeavesTheRewardAlone() throws Exception {
     CardBook.Card c = makeCard("Swiggy", "HDFC Bank", "Swiggy HDFC Ornge", "5678");
     startCapture();
@@ -252,7 +247,42 @@ public class AppFlowTest {
     deliverSms("VM-HDFCBK", "Rs.640 spent on HDFC Bank Card x5678 at RAZ*SWIGGY on " + d + ":12:30:59.Not U? Call 18002586161");
     deliverSms("VM-HDFCBK", "Payment of Rs.640.00 received on your HDFC Bank Card x5678 on " + d + ":15:00:00. Thank you.");
     shot(card(c), "bill-payment-equal-to-purchase");
-    for (Engine.Tx x : rows(c)) if (Rows.credit(x)) assertEquals("the payment reverses no category: " + describe(rows(c)), 0, x.category);
+    assertEquals(describe(rows(c)), 2, rows(c).size());
+    for (Engine.Tx x : rows(c)) if (Rows.credit(x)) {
+      assertEquals("the payment reverses no category: " + describe(rows(c)), 0, x.category);
+      assertFalse("the payment needs no review", Rows.needsReview(x));
+    }
+  }
+
+  /** Any other credit of a purchase's amount still suggests reversing it, for review. */
+  @Test public void creditEqualToAPurchaseIsSuggestedAsItsReversal() throws Exception {
+    CardBook.Card c = makeCard("Swiggy", "HDFC Bank", "Swiggy HDFC Ornge", "5678");
+    startCapture();
+    String d = today("yyyy-MM-dd");
+    deliverSms("VM-HDFCBK", "Rs.640 spent on HDFC Bank Card x5678 at RAZ*SWIGGY on " + d + ":12:30:59.Not U? Call 18002586161");
+    deliverSms("VM-HDFCBK", "Rs.640.00 credited to your HDFC Bank Card x5678 on " + d + ".");
+    assertEquals(describe(rows(c)), 2, rows(c).size());
+    int purchase = 0, credit = 0;
+    for (Engine.Tx x : rows(c)) if (Rows.credit(x)) { credit = x.category; assertTrue(Rows.needsReview(x)); } else purchase = x.category;
+    assertTrue(purchase > 0);
+    assertEquals("the credit takes the purchase's category", purchase, credit);
+  }
+
+  @Test public void pastedBillPaymentEqualToAPurchaseReversesNothing() throws Exception {
+    CardBook.Card c = makeCard("Live Plus", "HSBC", "HSBC Live+", "1234");
+    try (Store s = Cards.store(app, c.id)) {
+      Rows.Row purchase = new Rows.Row();
+      purchase.amount = 64000; purchase.merchant = "SWIGGY"; purchase.date = today("yyyy-MM-dd"); purchase.category = 1; purchase.confirmed = true;
+      s.save(purchase);
+    }
+    MainActivity m = card(c);
+    tap(button(m, "Activity"));
+    tap(button(m, "Paste alert"));
+    AlertDialog paste = dialog();
+    views(paste, EditText.class).get(0).setText("Payment of INR 640.00 received on your HSBC Credit Card ending 1234. Thank you.");
+    tap(paste.getButton(AlertDialog.BUTTON_POSITIVE));
+    String preview = shadowOf(dialog()).getMessage().toString();
+    assertTrue(preview, preview.contains("Paid to the card · no reward effect"));
   }
 
   // ---------- Grid, Recent and backups ----------

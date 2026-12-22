@@ -227,9 +227,10 @@ choose which:
   drop by it. A period that reverses more than it spent in a tier shows that tier's reward below
   zero, as a statement's clawback does.
 
-When a credit arrives for exactly the amount of a purchase made on the same card in the previous 60
-days, it takes that purchase's category as a **suggestion** and is flagged for review. Confirm it if
-it was a refund; set it back to *Not a reversal* if it was a bill payment that happened to match.
+An alert that says a payment was received is always recorded as a bill payment. When any other credit
+arrives for exactly the amount of a purchase made on the same card in the previous 60 days, it takes
+that purchase's category as a **suggestion** and is flagged for review. Confirm it if the purchase was
+reversed; set it back to *Not a reversal* if the amounts only happened to match.
 
 To record a credit by hand, use **Add purchase** and tick *Money paid to the card, not spent*.
 

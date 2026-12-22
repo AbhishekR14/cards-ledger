@@ -35,9 +35,24 @@ public final class Credits {
   +"|\\breceived\\b[^\\n]{0,60}?\\btowards\\b"
   +"|thank\\s+you\\s+for\\s+(?:your\\s+)?payment)");
 
+ /**
+  * The wordings that mean the cardholder paid the bill. A payment made "at" a merchant is not one,
+  * so its credit can still be matched to the purchase it reverses.
+  */
+ private static final Pattern BILL_PAYMENT=Pattern.compile("(?i)(\\bpayment\\b(?:(?!\\bat\\b)[^\\n]){0,80}?\\b(?:received|towards)\\b"
+  +"|\\bpayment\\s+of\\b(?:(?!\\bat\\b)[^\\n]){0,80}?\\bcredited\\b"
+  +"|\\breceived\\s+(?:a\\s+|your\\s+|the\\s+)?payment\\b"
+  +"|thank\\s+you\\s+for\\s+(?:your\\s+)?payment)");
+ /** Money received towards the card without the word payment, unless the bank itself gave it. */
+ private static final Pattern RECEIVED_TOWARDS=Pattern.compile("(?i)\\breceived\\b[^\\n]{0,60}?\\btowards\\b");
+ private static final Pattern BANK_GAVE=Pattern.compile("(?i)\\b(cashback|interest)\\b");
+ private static final Pattern GIVEN_BACK=Pattern.compile("(?i)\\bcredited\\s+back\\b");
+
  /** What a credit alert says. {@code note} is the wording shown in the ledger. */
  public static final class Posted {
   public long amount; public String date="",note="Payment or credit";
+  /** True when the alert says the bill was paid, so it never reverses a purchase. */
+  public boolean billPayment;
  }
 
  /**
@@ -66,12 +81,18 @@ public final class Credits {
   LocalDate received=Instant.ofEpochMilli(time).atZone(ZoneId.of("Asia/Kolkata")).toLocalDate();
   LocalDate stated=Engine.statedDate(body,received);
   posted.date=(stated==null?received:stated).toString();
-  posted.note=note(body);
+  posted.billPayment=billPayment(body);
+  posted.note=note(body,posted.billPayment);
   return posted;
  }
- private static String note(String body){
+ private static boolean billPayment(String body){
+  if(GIVEN_BACK.matcher(body).find())return false;
+  if(BILL_PAYMENT.matcher(body).find())return true;
+  return RECEIVED_TOWARDS.matcher(body).find()&&!BANK_GAVE.matcher(body).find();
+ }
+ private static String note(String body,boolean billPayment){
   String lower=body.toLowerCase(Locale.ROOT);
-  if(lower.contains("payment"))return "Payment received";
+  if(billPayment)return "Payment received";
   if(lower.contains("cashback"))return "Cashback credited";
   if(lower.contains("interest"))return "Interest credited";
   return "Credited to card";

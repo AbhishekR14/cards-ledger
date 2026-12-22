@@ -14,7 +14,7 @@ public final class Engine {
  public static class Tx {
   public long id, amount, received; public String merchant="",date="",source="manual",event="",linked=""; public int category=0; public boolean confirmed=false,refund=false,duplicate=false,active=true;
  }
- public static class Parsed { public long amount; public String merchant,date; public boolean refund,dateFromAlert; }
+ public static class Parsed { public long amount; public String merchant,date; public boolean refund,dateFromAlert,billPayment; }
  static final Pattern AMOUNT=Pattern.compile("(?i)(?:INR|Rs\\.?|₹)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)(?![0-9]|\\.[0-9])");
  private static final Pattern LIMIT_BEFORE=Pattern.compile("(?i)(?:avl|avbl|available|curr(?:ent)?|total|credit)\\s*(?:limit|lmt|bal(?:ance)?)\\s*[:.-]?\\s*$");
  /** Returns the first currency amount that is not preceded by an available/credit-limit label, or the first amount overall. */

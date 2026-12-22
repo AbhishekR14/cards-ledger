@@ -36,7 +36,7 @@ public final class Alerts {
  /** A credit read as a transaction, so one path records both kinds. */
  static Engine.Parsed asTransaction(Credits.Posted posted){
   Engine.Parsed parsed=new Engine.Parsed();
-  parsed.amount=posted.amount;parsed.date=posted.date;parsed.merchant=posted.note;parsed.refund=false;
+  parsed.amount=posted.amount;parsed.date=posted.date;parsed.merchant=posted.note;parsed.refund=false;parsed.billPayment=posted.billPayment;
   return parsed;
  }
 

@@ -29,6 +29,19 @@ public class CreditsTest {
   Credits.Posted cashback=read("Cashback of INR 250.00 has been credited to your Credit Card XX1001.");
   check(cashback!=null&&cashback.note.equals("Cashback credited"),"a cashback credit is labelled as one");
 
+  // A bill payment is told apart from a credit that may reverse a purchase.
+  for(Credits.Posted paid:Arrays.asList(payment,received,
+    read("We have received payment of Rs.2,000 towards your Credit Card XX1001."),
+    read("Payment of Rs.2,000 was credited to your Credit Card XX1001."),
+    read("Rs.2,000 received towards your Credit Card XX1001."),
+    read("Thank you for your payment of Rs.2,000 on Credit Card XX1001.")))
+   check(paid!=null&&paid.billPayment&&paid.note.equals("Payment received"),"a bill payment is marked as one");
+  for(Credits.Posted other:Arrays.asList(credited,cashback,
+    read("Cashback of Rs.50 received towards your Credit Card XX1001."),
+    read("Your payment of INR 500 at AMAZON has been credited to your Credit Card XX1001."),
+    read("Your payment of INR 500 towards AMAZON was credited back to your Credit Card XX1001.")))
+   check(other!=null&&!other.billPayment&&!other.note.equals("Payment received"),"another credit is not marked as a bill payment");
+
   // What is not a credit.
   check(read("INR 500.00 spent using ICICI Bank Card XX1001 on 21-Nov-26 on AMAZON PAY IN R.")==null,"spending is not a credit");
   check(read("Refund of INR 500 credited to your Credit Card XX1001 at AMAZON")==null,"a refund is left to the purchase parser, which links it to its purchase");
@@ -52,6 +65,7 @@ public class CreditsTest {
   // Through the incoming-SMS path, which assembles and fingerprints the message.
   Alerts.SmsMatch sms=Alerts.routeSms(Arrays.asList(new in.local.cards.SmsCapture.Part("AD-ICICIB","Payment of INR 1,000.00 received on your ICICI Bank Credit Card XX1001.",NOW)),NOW-1000,NOW,-1,cards);
   check(sms!=null&&sms.credit&&sms.candidate.transaction.amount==100000,"a credit arrives through the SMS path");
+  check(sms.candidate.transaction.billPayment&&match.transaction.billPayment,"both paths carry the bill payment mark");
   check(!sms.candidate.event.isEmpty(),"a credit carries a replay fingerprint");
   Alerts.SmsMatch same=Alerts.routeSms(Arrays.asList(new in.local.cards.SmsCapture.Part("AD-ICICIB","Payment of INR 1,000.00 received on your ICICI Bank Credit Card XX1001.",NOW)),NOW-1000,NOW,-1,cards);
   check(sms.candidate.event.equals(same.candidate.event),"the same message fingerprints the same way, so it is not added twice");
