@@ -3,7 +3,12 @@
 All notable changes to Cards Ledger are recorded here. The project follows
 [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.2.1
+
+### Changed
+
+- A bill payment never reverses a purchase, even one of exactly the same amount. Any other credit
+  that matches a purchase is still suggested as its reversal, for review.
 
 ### Fixed
 

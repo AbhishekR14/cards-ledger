@@ -1,17 +1,15 @@
-### What's new in 1.2.0
+### What's new in 1.2.1
 
-- **Daily backup:** once a day, when you open the app, everything is saved to a folder you choose.
-  The newest seven days are kept and backups you save by hand are never removed. Settings lists the
-  saved files, each with Restore.
-- **Milestones:** each capped reward tier shows what it has earned, what is left and how much more
-  spend reaches the cap.
-- **Cashback by calendar month:** for cards like PhonePe HDFC Ultimo that count cashback from the
-  1st while the bill closes mid-month. Overview follows the month and shows the current bill;
-  Activity follows the bill.
-- **Swiggy HDFC Ornge preset:** 5% on Swiggy and online spends up to ₹1,500 a month, 1% elsewhere
-  up to ₹1,000.
-- **Sort by spend:** cards you are using rise to the top of the grid and cards at ₹0 sit last. Turn
-  it off in Settings.
+- **Bill payments leave rewards alone:** a payment of exactly what a purchase cost is no longer taken
+  as reversing it. Other credits that match a purchase are still suggested as reversals, for review.
+- **Large backups restore:** a backup of more than about 450 transactions, including one saved by
+  1.2.0, can now be restored.
+- **A card's own backup is complete:** it now carries the reward plan and merchant categories too.
+- **Better SMS reading:** amounts that end a sentence, alerts that quote the available limit first,
+  and purchase alerts with an OTP warning or statement footer are read correctly. "Get credit"
+  promotions are no longer recorded.
+- **Caps:** points caps are whole points, and spend caps can go above ₹1,00,000.
+- **Layout:** home tiles keep one size.
 
 ---
 
