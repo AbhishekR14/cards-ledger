@@ -1,19 +1,15 @@
-### What's new in 1.2.1
+### What's new in 1.2.2
 
-- **Bill payments leave rewards alone:** a payment of exactly what a purchase cost is no longer taken
-  as reversing it. Other credits that match a purchase are still suggested as reversals, for review.
-- **Large backups restore:** a backup of more than about 450 transactions, including one saved by
-  1.2.0, can now be restored.
-- **A card's own backup is complete:** it now carries the reward plan and merchant categories too.
-- **Better SMS reading:** amounts that end a sentence, alerts that quote the available limit first,
-  and purchase alerts with an OTP warning or statement footer are read correctly. "Get credit"
-  promotions are no longer recorded.
-- **Caps:** points caps are whole points, and spend caps can go above ₹1,00,000.
-- **Layout:** home tiles keep one size.
+- **Link a refund to any purchase:** tap a refund to see every purchase on that card, however old.
+  Purchases of the same amount or merchant come first, and you can search by merchant, amount or date.
+- **Credits that are really refunds:** open a credit and choose **It's a refund · link to a purchase**.
+  The refund then corrects that purchase's spend and reward, in the purchase's own period.
+- **Easy to undo:** tap the refund and choose **More** to unlink it or turn it back into a payment.
 
-**Updating from 1.2.0:** this version will not install over it, because 1.2.0 was signed with a key made
-only for that release. Use **Settings → Back up everything**, check that the file is saved outside the
-app, uninstall, install 1.2.1, choose **Restore everything** and turn capture on again.
+**Updating from 1.2.1 or earlier:** this version will not install over it, because each earlier release
+was signed with its own key. Use **Settings → Back up everything**, check that the file is saved outside
+the app, uninstall, install 1.2.2, choose **Restore everything** and turn capture on again. This is the
+last time: 1.2.2 is signed with a permanent key, so later versions install over it.
 
 ---
 

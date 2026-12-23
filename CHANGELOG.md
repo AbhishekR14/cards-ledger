@@ -3,7 +3,7 @@
 All notable changes to Cards Ledger are recorded here. The project follows
 [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.2.2
 
 ### Added
 
@@ -15,6 +15,8 @@ All notable changes to Cards Ledger are recorded here. The project follows
 ### Changed
 
 - Activity names the purchase a refund is linked to instead of showing its number.
+- Releases are signed with a permanent key, so later versions install over this one. Moving to 1.2.2
+  from an earlier release still needs a backup, uninstall and restore.
 
 ## 1.2.1
 

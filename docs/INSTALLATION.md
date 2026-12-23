@@ -56,8 +56,9 @@ transaction. If Android refuses the update because the signature differs, back e
 **Settings → Back up everything**, uninstall, install the new version and restore the backup. Then
 turn capture on again.
 
-**From 1.2.0 to 1.2.1:** 1.2.0 was signed with a key made only for that release, so this update needs
-the steps above. Check that the backup file was saved outside the app before you uninstall.
+**From 1.2.1 or earlier:** those releases were each signed with a key made only for that release, so
+moving to 1.2.2 or later needs the steps above, once. Check that the backup file was saved outside the
+app before you uninstall. From 1.2.2 on, releases share one key and install over each other.
 
 ## Moving to a new phone
 
