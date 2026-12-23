@@ -415,6 +415,100 @@ public class AppFlowTest {
     }
   }
 
+  /** A refund can be linked to any purchase on its card, however old, and corrects that purchase. */
+  @Test public void refundLinksToAPurchaseFromAnEarlierPeriod() throws Exception {
+    CardBook.Card c = makeCard("Live Plus", "HSBC", "HSBC Live+", "1234");
+    LocalDate old = LocalDate.now(IST).minusDays(200);
+    long target = purchase(c, "CROMA RETAIL", 250000, old.toString());
+    purchase(c, "BIGBASKET", 82000, today("yyyy-MM-dd"));
+    purchase(c, "IKEA", 900000, today("yyyy-MM-dd"));
+    startCapture();
+    deliverSms("AX-HSBCBK", "Refund of INR 2,500.00 from CROMA has been credited to your HSBC Credit Card ending 1234 on " + today("dd/MM/yyyy") + ".");
+    Engine.Tx refund = only(c, true);
+    assertTrue(refund.linked.isEmpty());
+
+    MainActivity m = card(c);
+    tap(button(m, "Activity"));
+    tap(byDescription(m, refund.merchant + ", ₹2,500.00"));
+    AlertDialog d = dialog();
+    assertEquals("Link to a purchase", title(d));
+    ListView list = views(d, ListView.class).get(0);
+    assertEquals("every purchase on the card", 3, list.getAdapter().getCount());
+    assertEquals("the likely one comes first", target, list.getAdapter().getItemId(0));
+    assertFalse("BIGBASKET is smaller than the refund", list.getAdapter().isEnabled(1) && list.getAdapter().isEnabled(2));
+    shot(d, "18-link-refund");
+    EditText search = views(d, EditText.class).get(0);
+    search.setText("ikea");
+    idle();
+    assertEquals(1, list.getAdapter().getCount());
+    search.setText("2500");
+    idle();
+    assertEquals(1, list.getAdapter().getCount());
+    assertEquals(target, list.getAdapter().getItemId(0));
+    choose(list, 0);
+
+    refund = only(c, true);
+    assertEquals("" + target, refund.linked);
+    assertTrue(refund.confirmed);
+    assertFalse(d.isShowing());
+    assertTrue(screenText(m), screenText(m).contains("Refund of CROMA RETAIL, "));
+    Rewards.Totals then = Rewards.totals(rows(c), old, old, Cards.plan(app, c.id));
+    assertEquals("the old purchase is fully refunded", 0, then.totalSpend);
+  }
+
+  /** With a long history the list scrolls, and the search box and buttons stay on screen. */
+  @Test public void refundPickerFitsALongHistory() throws Exception {
+    CardBook.Card c = makeCard("Live Plus", "HSBC", "HSBC Live+", "1234");
+    LocalDate now = LocalDate.now(IST);
+    for (int i = 0; i < 300; i++) purchase(c, "SHOP " + i, 100000 + i, now.minusDays(i).toString());
+    try (Store s = Cards.store(app, c.id)) {
+      Rows.Row r = new Rows.Row();
+      r.merchant = "Unknown merchant"; r.amount = 5000; r.date = now.toString(); r.refund = true;
+      s.save(r);
+    }
+    MainActivity m = card(c);
+    tap(button(m, "Activity"));
+    tap(byDescription(m, "Unknown merchant, ₹50.00"));
+    AlertDialog d = dialog();
+    ListView list = views(d, ListView.class).get(0);
+    assertEquals(300, list.getAdapter().getCount());
+    assertTrue("only visible rows are built: " + list.getChildCount(), list.getChildCount() > 0 && list.getChildCount() < 20);
+    shot(d, "20-link-refund-long");
+    View root = d.getWindow().getDecorView();
+    int screen = app.getResources().getDisplayMetrics().heightPixels;
+    for (View v : new View[] {views(d, EditText.class).get(0), d.getButton(AlertDialog.BUTTON_NEGATIVE)}) {
+      int[] at = new int[2];
+      v.getLocationInWindow(at);
+      assertTrue("on screen: " + v, v.getHeight() > 0 && at[1] >= 0 && at[1] + v.getHeight() <= root.getHeight() && root.getHeight() <= screen);
+    }
+  }
+
+  /** Many banks word a refund as a plain credit; it can still be linked, and unlinked again. */
+  @Test public void plainCreditCanBeLinkedAsARefund() throws Exception {
+    CardBook.Card c = makeCard("Swiggy", "HDFC Bank", "Swiggy HDFC Ornge", "5678");
+    long target = purchase(c, "AMAZON", 100000, LocalDate.now(IST).minusDays(3).toString());
+    startCapture();
+    deliverSms("VM-HDFCBK", "Rs.400.00 credited to your HDFC Bank Card x5678 on " + today("yyyy-MM-dd") + ".");
+    MainActivity m = card(c);
+    tap(button(m, "Activity"));
+    tap(byDescription(m, "Credited to card, ₹400.00"));
+    AlertDialog edit = dialog();
+    shot(edit, "19-edit-credit");
+    tap(find(edit.getWindow().getDecorView(), Button.class, "It's a refund · link to a purchase"));
+    choose(views(dialog(), ListView.class).get(0), 0);
+    Engine.Tx refund = only(c, true);
+    assertFalse(Rows.credit(refund));
+    assertEquals("" + target, refund.linked);
+
+    // More → Not a refund puts it back as money paid to the card.
+    tap(byDescription(m, "Credited to card, ₹400.00"));
+    assertEquals("Change linked purchase", title(dialog()));
+    tap(dialog().getButton(AlertDialog.BUTTON_NEUTRAL));
+    choose(dialog().getListView(), 1);
+    for (Engine.Tx x : rows(c)) assertFalse(x.refund);
+    assertTrue(screenText(m), screenText(m).contains("Paid to the card · no reward effect"));
+  }
+
   /** New in this branch: a card's own backup carries its reward plan and merchant categories. */
   @Test public void cardBackupCarriesPlanAndMerchantRules() throws Exception {
     seedTwoCards();
@@ -499,6 +593,11 @@ public class AppFlowTest {
     throw new AssertionError("Nothing on screen is described as \"" + prefix + "\"");
   }
   static void tap(View v) { assertTrue("not clickable: " + v, v.performClick()); idle(); }
+  static void choose(ListView list, int position) {
+    assertTrue("row " + position + " is disabled", list.getAdapter().isEnabled(position));
+    list.performItemClick(list.getAdapter().getView(position, null, list), position, list.getAdapter().getItemId(position));
+    idle();
+  }
   static AlertDialog dialog() { idle(); return (AlertDialog) ShadowDialog.getLatestDialog(); }
   static String title(AlertDialog d) {
     assertNotNull("no dialog is showing", d);
@@ -520,6 +619,20 @@ public class AppFlowTest {
     CaptureStore.save(app, a.id, Engine.parse("AX-HSBCBK", "INR 1,234.50 spent on your HSBC Credit Card ending 1234 at SWIGGY on " + slashed, "1234", now), "seed-1", now, false, "SMS", false);
     CaptureStore.save(app, a.id, Engine.parse("AX-HSBCBK", "INR 820 spent on your HSBC Credit Card ending 1234 at BIGBASKET on " + slashed, "1234", now), "seed-2", now, false, "SMS", false);
     CaptureStore.save(app, b.id, Alerts.parse("VM-HDFCBK", "Rs.640 spent on HDFC Bank Card x5678 at ZOMATO on " + today("yyyy-MM-dd") + ":12:30:59", "5678", now, "HDFC Bank"), "seed-3", now, false, "SMS", false);
+  }
+  long purchase(CardBook.Card c, String merchant, long amount, String date) {
+    try (Store s = Cards.store(app, c.id)) {
+      Rows.Row x = new Rows.Row();
+      x.merchant = merchant; x.amount = amount; x.date = date; x.category = 1; x.confirmed = true;
+      return s.save(x);
+    }
+  }
+  /** The card's one refund, or its one purchase. */
+  Engine.Tx only(CardBook.Card c, boolean refund) {
+    Engine.Tx found = null;
+    for (Engine.Tx x : rows(c)) if (x.refund == refund && !Rows.credit(x)) { assertNull("more than one: " + describe(rows(c)), found); found = x; }
+    assertNotNull("none: " + describe(rows(c)), found);
+    return found;
   }
   List<Engine.Tx> rows(CardBook.Card c) {
     try (Store s = Cards.store(app, c.id)) { return s.all(); }

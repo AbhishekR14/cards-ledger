@@ -83,6 +83,57 @@ public final class Rows {
   }
   return best==null?0:best.category;
  }
+ /** A purchase offered as the one a refund belongs to. */
+ public static final class Choice {
+  public final Engine.Tx purchase;
+  /** What is left of the purchase after its other linked refunds, in paise. */
+  public final long left;
+  /** False when the refund is more than what is left, so it cannot be linked here. */
+  public final boolean fits;
+  public final boolean sameAmount,sameMerchant;
+  Choice(Engine.Tx purchase,long left,Engine.Tx refund){
+   this.purchase=purchase;this.left=left;fits=left>=refund.amount;
+   boolean before=purchase.date.compareTo(refund.date)<=0;
+   sameAmount=fits&&before&&purchase.amount==refund.amount;
+   sameMerchant=fits&&before&&alike(purchase.merchant,refund.merchant);
+  }
+  int score(){return (sameAmount?2:0)+(sameMerchant?1:0);}
+ }
+ /**
+  * Every purchase on the card, for linking a refund to: those of the refund's amount or merchant
+  * first, then the rest, newest first. A purchase too small for the refund is still listed.
+  */
+ public static List<Choice> refundChoices(List<Engine.Tx> rows,Engine.Tx refund){
+  Map<String,Long> used=new HashMap<>();
+  for(Engine.Tx row:rows)if(row.active&&row.refund&&row.id!=refund.id&&!row.linked.isEmpty())
+   used.put(row.linked,(used.containsKey(row.linked)?used.get(row.linked):0L)+row.amount);
+  List<Choice> out=new ArrayList<>();
+  for(Engine.Tx row:rows){
+   if(!row.active||row.refund||credit(row)||row.id==refund.id)continue;
+   Long taken=used.get(String.valueOf(row.id));
+   out.add(new Choice(row,Math.max(0,row.amount-(taken==null?0:taken)),refund));
+  }
+  Collections.sort(out,(a,b)->{
+   if(a.score()!=b.score())return b.score()-a.score();
+   int byDate=b.purchase.date.compareTo(a.purchase.date);
+   return byDate!=0?byDate:Long.compare(b.purchase.id,a.purchase.id);
+  });
+  return out;
+ }
+ /** "AMAZON" and "AMAZON PAY IN R" are alike; a name the alert did not give is like nothing. */
+ private static boolean alike(String a,String b){
+  String x=Alerts.fold(a),y=Alerts.fold(b);
+  if(x.length()<3||y.length()<3||x.equals("unknown merchant")||y.equals("unknown merchant"))return false;
+  return (" "+x+" ").contains(" "+y+" ")||(" "+y+" ").contains(" "+x+" ");
+ }
+ /** Turns a refund or a credit into a refund of {@code purchase}. */
+ public static void link(Row row,Engine.Tx purchase){
+  row.credit=false;row.refund=true;row.category=0;row.linked=String.valueOf(purchase.id);row.confirmed=true;
+ }
+ /** Turns a refund back into money paid to the card, which touches no purchase. */
+ public static void unrefund(Row row){
+  row.refund=false;row.credit=true;row.category=0;row.linked="";row.confirmed=true;
+ }
  /** What was posted to the card in the period, in paise. */
  public static long credits(List<Engine.Tx> rows,java.time.LocalDate start,java.time.LocalDate end){
   long total=0;

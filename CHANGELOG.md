@@ -3,6 +3,19 @@
 All notable changes to Cards Ledger are recorded here. The project follows
 [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **Link a refund to any purchase on its card**, however old: a searchable list with the purchases of
+  the same amount or merchant first. Purchases smaller than the refund are listed but cannot be chosen.
+- A credit that is really a refund can be linked to its purchase from its editor, and a refund can be
+  turned back into money paid to the card.
+
+### Changed
+
+- Activity names the purchase a refund is linked to instead of showing its number.
+
 ## 1.2.1
 
 ### Changed

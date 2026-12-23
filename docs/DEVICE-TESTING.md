@@ -33,6 +33,8 @@ Use synthetic alerts for anything you paste, and never make a purchase only to t
 - [ ] Paste alert previews a synthetic purchase before adding it.
 - [ ] Changing a purchase's category updates the Overview and the tile.
 - [ ] A credit set to reverse a category reduces that category's reward and the card's net spend.
+- [ ] Tapping a refund lists the card's purchases; searching works with the keyboard open, and tapping
+      one links it.
 - [ ] Needs review lists unknown categories, suggestions and possible duplicates, and clears as they
       are resolved.
 - [ ] The period arrows match the card's statement closing day.

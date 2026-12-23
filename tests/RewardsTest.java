@@ -205,6 +205,32 @@ public class RewardsTest {
   check(Rows.matchCategory(history,888800,"2026-11-19")==0,"an earlier credit is not taken for a purchase");
   check(Rows.matchCategory(history,226310,"not a date")==0,"a malformed date matches nothing");
 
+  // Linking a refund offers every purchase on the card, the likeliest first.
+  List<Engine.Tx> ledger=new ArrayList<>();
+  Rows.Row amazonBuy=purchaseOn(1,50000,1,"2026-03-02");amazonBuy.merchant="AMAZON PAY IN R";ledger.add(amazonBuy);
+  Rows.Row same=purchaseOn(2,20000,1,"2026-05-10");same.merchant="CROMA";ledger.add(same);
+  Rows.Row small=purchaseOn(3,5000,1,"2026-11-18");small.merchant="CAFE";ledger.add(small);
+  Rows.Row big2=purchaseOn(4,90000,2,"2026-11-17");big2.merchant="IKEA";ledger.add(big2);
+  Rows.Row later=purchaseOn(5,20000,2,"2026-11-25");later.merchant="AMAZON";ledger.add(later);
+  Rows.Row removed=purchaseOn(6,20000,1,"2026-11-01");removed.active=false;ledger.add(removed);
+  ledger.add(credit(7,20000,0,true,"2026-11-01"));
+  Rows.Row earlier=purchaseOn(8,75000,0,"2026-11-19");earlier.refund=true;earlier.linked="4";ledger.add(earlier);
+  Rows.Row back2=purchaseOn(9,20000,0,"2026-11-20");back2.refund=true;back2.merchant="Amazon";ledger.add(back2);
+  List<Rows.Choice> choices=Rows.refundChoices(ledger,back2);
+  StringBuilder order=new StringBuilder();for(Rows.Choice c:choices)order.append(c.purchase.id);
+  check(order.toString().equals("21534"),"same amount, then same merchant, then newest first; no deleted, credit or refund rows");
+  check(choices.get(0).sameAmount&&!choices.get(0).sameMerchant&&choices.get(1).sameMerchant,"a choice says why it is likely");
+  check(!choices.get(2).sameAmount&&!choices.get(2).sameMerchant,"a purchase after the refund is listed but not likely");
+  check(!choices.get(3).fits,"a purchase smaller than the refund cannot be linked");
+  check(choices.get(4).left==15000&&!choices.get(4).fits,"earlier refunds count against what is left");
+  back2.linked="4";
+  check(Rows.refundChoices(ledger,back2).get(4).left==15000,"a refund's own link does not count against it");
+  Rows.Row posted=credit(10,50000,1,false,"2026-11-20");ledger.add(posted);
+  Rows.link(posted,amazonBuy);
+  check(posted.refund&&!posted.credit&&posted.linked.equals("1")&&posted.category==0&&!Rows.needsReview(posted),"a credit becomes a refund of the purchase");
+  Rows.unrefund(posted);
+  check(posted.credit&&!posted.refund&&posted.linked.isEmpty()&&!Rows.needsReview(posted),"and can go back to being a payment");
+
   // Review counts include credits that want a look, and only those.
   List<Engine.Tx> credits=Arrays.<Engine.Tx>asList(credit(1,100,1,false,"2026-11-05"),credit(2,100,1,true,"2026-11-05"),credit(3,100,0,true,"2026-11-05"));
   check(Rows.reviewCount(credits,START,END)==1,"only the suggested reversal is counted for review");

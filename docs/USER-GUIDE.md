@@ -244,6 +244,21 @@ not suggested: open it and choose the category yourself.
 Payments that version 1.2.0 or earlier suggested as reversals keep that suggestion until you change
 it.
 
+### Linking a refund to its purchase
+
+Tap a refund to see every purchase on that card, however old. Purchases of the same amount or from
+the same merchant come first, then the rest, newest first; search by merchant, amount or date. Tap one
+to link it. The refund then reduces that purchase's spend and reward, in the purchase's own period. A
+purchase smaller than the refund, or already refunded too far to cover it, is shown but cannot be
+chosen.
+
+Many banks word a refund as a plain credit. Open that credit and choose **It's a refund · link to a
+purchase**. Unlike a reversal, which takes a category's reward back in the period the credit arrives, a
+linked refund corrects the original purchase.
+
+To undo a link, tap the refund and choose **More**: unlink it, or turn it back into money paid to the
+card.
+
 To record a credit by hand, use **Add purchase** and tick *Money paid to the card, not spent*.
 
 ## Refunds, duplicates and review

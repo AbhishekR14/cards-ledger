@@ -306,7 +306,7 @@ public class MainActivity extends Activity {
    boolean credit=Rows.credit(x);
    boolean needs=Rows.needsReview(x);if(reviewOnly&&!needs)continue;count++;
    LinearLayout c=card(body,SURFACE);LinearLayout r=new LinearLayout(this);r.addView(text(x.merchant,17,INK,true),new LinearLayout.LayoutParams(0,-2,1));r.addView(text((x.refund||credit?"−":"")+cash(x.amount),17,credit?SUCCESS:INK,true));add(c,r);gap(c,6);
-   String status=credit?(x.category>0?"Reverses "+label(x.category)+(x.confirmed?" · checked":" · suggested")+" · reward taken back":"Paid to the card · no reward effect"):x.refund?(x.linked.isEmpty()?"Refund · link to original purchase":"Refund linked to purchase #"+x.linked):(x.duplicate?"Possible duplicate · excluded from estimate":label(x.category)+(x.confirmed?" · checked":" · suggested"));add(c,text(status,13,needs?CORAL:MUTED,false));add(c,text(x.date+"  /  "+sourceLabel(x.source),11,MUTED,false));c.setOnClickListener(v->{if(x.refund)refund(x);else edit(x);});c.setForeground(ripple());c.setContentDescription(x.merchant+", "+cash(x.amount)+", "+status+". Tap to edit.");
+   String status=credit?(x.category>0?"Reverses "+label(x.category)+(x.confirmed?" · checked":" · suggested")+" · reward taken back":"Paid to the card · no reward effect"):x.refund?refundStatus(x):(x.duplicate?"Possible duplicate · excluded from estimate":label(x.category)+(x.confirmed?" · checked":" · suggested"));add(c,text(status,13,needs?CORAL:MUTED,false));add(c,text(x.date+"  /  "+sourceLabel(x.source),11,MUTED,false));c.setOnClickListener(v->{if(x.refund)refund(x);else edit(x);});c.setForeground(ripple());c.setContentDescription(x.merchant+", "+cash(x.amount)+", "+status+". Tap to edit.");
   }
   if(count==0){LinearLayout c=card(body,SURFACE);add(c,text(reviewOnly?"All caught up":"A fresh start",24,INK,true));gap(c,8);add(c,text(reviewOnly?"No items need review in this period.":"There are no transactions in this period. You can add a purchase or paste a transaction alert.",14,MUTED,false));}
 
@@ -363,19 +363,87 @@ public class MainActivity extends Activity {
   // An untouched unchecked box must not remove a different saved category for an older purchase.
   learn.setOnCheckedChangeListener((view,checked)->{if(!programmatic[0])forgetRule[0]=!checked;});
   add(l,text("Applies to future alerts from this merchant. Save to apply changes.",12,MUTED,false));
+  // Many banks word a refund as a plain credit, so any credit can be linked to its purchase.
+  AlertDialog[] editor={null};
+  if(!fresh&&x.credit){gap(l,8);Button link=button("It's a refund · link to a purchase",v->{editor[0].dismiss();refund(x);});add(l,link);}
   if(x.duplicate)add(l,text("Possible duplicate: saving confirms this is a separate purchase. Delete it if another alert already represents it.",13,CORAL,false));
-  AlertDialog dlg=new AlertDialog.Builder(this).setTitle(fresh?"Add purchase or payment":"Edit entry").setView(scrolled(l)).setPositiveButton("Save",null).setNegativeButton("Cancel",null).setNeutralButton(fresh?"":"Delete",null).create();dlg.setOnShowListener(v->{
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle(fresh?"Add purchase or payment":"Edit entry").setView(scrolled(l)).setPositiveButton("Save",null).setNegativeButton("Cancel",null).setNeutralButton(fresh?"":"Delete",null).create();editor[0]=dlg;dlg.setOnShowListener(v->{
    dlg.getButton(-1).setOnClickListener(w->{try{long n=Engine.money(amount.getText().toString());LocalDate d=selectedDate[0];String m=merchant.getText().toString().trim();if(n<=0||n>1000000000L||m.isEmpty()||m.length()>90)throw new Exception();if(learn.isChecked()&&cat.getSelectedItemPosition()==0){toast("Choose a category before remembering this merchant.");return;}long linked=0;for(Engine.Tx r:store.all())if(r.active&&r.refund&&r.linked.equals(""+x.id))linked+=r.amount;if(n<linked){toast("Amount is smaller than linked refunds. Unlink the refund first.");return;}x.amount=n;x.merchant=m;x.date=d.toString();x.credit=paid.isChecked();x.category=cat.getSelectedItemPosition();x.confirmed=x.credit||x.category!=0;x.duplicate=false;if(fresh)x.received=System.currentTimeMillis();store.save(x);if(x.credit)for(Engine.Tx r:store.all())if(r.refund&&r.linked.equals(""+x.id)){r.linked="";store.save(r);}if(learn.isChecked()&&!x.credit)store.rule(m,x.category);else if(forgetRule[0]&&!x.credit)store.forgetRule(m);dlg.dismiss();draw();}catch(Exception e){toast("Enter a merchant and a positive amount, and select a date.");}});
    if(!fresh)dlg.getButton(-3).setOnClickListener(w->new AlertDialog.Builder(this).setMessage("Delete this purchase? Linked refund alerts will return to review.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(a,b)->{x.active=false;store.save(x);for(Engine.Tx r:store.all())if(r.refund&&r.linked.equals(""+x.id)){r.linked="";store.save(r);}dlg.dismiss();draw();}).show());else dlg.getButton(-3).setVisibility(View.GONE);
   });dlg.show();
  }
  String BigDecimalValue(long n){return java.math.BigDecimal.valueOf(n,2).toPlainString();}
- void refund(Engine.Tx refund){
-  List<Engine.Tx> options=new ArrayList<>();List<String> labels=new ArrayList<>();List<Engine.Tx> rows=store.all();
-  for(Engine.Tx x:rows){if(!x.active||x.refund||Rows.credit(x))continue;long used=0;for(Engine.Tx r:rows)if(r.active&&r.refund&&r.id!=refund.id&&r.linked.equals(""+x.id))used+=r.amount;if(x.amount-used>=refund.amount){options.add(x);labels.add(x.date+" · "+x.merchant+" · "+cash(x.amount-used));}}
-  LinearLayout l=dialogBody();add(l,text("Refund "+cash(refund.amount)+" from "+refund.merchant,17,INK,true));gap(l,8);add(l,text("Link to the original purchase to reduce its eligible spend. A later-period refund updates the original period in this tracker. the bank may recover cashback in a later statement. Check that statement separately.",14,MUTED,false));
-  Spinner pick=new Spinner(this);pick.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels.isEmpty()?new String[]{"No matching purchase"}:labels.toArray(new String[0])));add(l,pick);
-  new AlertDialog.Builder(this).setTitle("Review refund").setView(scrolled(l)).setPositiveButton("Link",(d,w)->{if(options.isEmpty()){toast("Add the original purchase first.");return;}refund.linked=""+options.get(pick.getSelectedItemPosition()).id;refund.confirmed=true;store.save(refund);draw();}).setNegativeButton("Close",null).setNeutralButton("More",(d,w)->new AlertDialog.Builder(this).setItems(new String[]{"Unlink refund","Delete this alert"},(a,i)->{if(i==0){refund.linked="";refund.confirmed=false;}else refund.active=false;store.save(refund);draw();}).show()).show();
+ // Links a refund, or a credit that turns out to be one, to any purchase on this card.
+ void refund(Engine.Tx old){
+  Rows.Row refund=Rows.asRow(old);
+  List<Rows.Choice> all=Rows.refundChoices(store.all(),refund),shown=new ArrayList<>(all);
+  LinearLayout l=column();l.setPadding(dp(24),dp(6),dp(24),0);
+  add(l,text((refund.credit?"Credit of ":"Refund of ")+cash(refund.amount)+("Unknown merchant".equals(refund.merchant)?"":" · "+refund.merchant),17,INK,true));gap(l,6);
+  add(l,text(all.isEmpty()?"No purchases on this card yet. Add the original purchase first.":"Tap the purchase this refunds. It reduces that purchase's spend and reward, in the purchase's own period.",13,MUTED,false));gap(l,10);
+  AlertDialog[] dialog={null};
+  if(!all.isEmpty()){
+   EditText search=new EditText(this);search.setHint("Search merchant, amount or date");search.setSingleLine(true);search.setTextSize(15);search.setTextColor(INK);search.setHintTextColor(MUTED);add(l,search);gap(l,6);
+   ListView list=new ListView(this);list.setVerticalScrollBarEnabled(true);
+   BaseAdapter adapter=new BaseAdapter(){
+    @Override public int getCount(){return shown.size();}
+    @Override public Object getItem(int i){return shown.get(i);}
+    @Override public long getItemId(int i){return shown.get(i).purchase.id;}
+    @Override public boolean areAllItemsEnabled(){return false;}
+    @Override public boolean isEnabled(int i){return shown.get(i).fits;}
+    @Override public View getView(int i,View reuse,ViewGroup parent){return purchaseChoice(shown.get(i),refund);}
+   };
+   list.setAdapter(adapter);
+   list.setOnItemClickListener((parent,view,position,id)->{
+    Rows.Choice choice=shown.get(position);if(!choice.fits)return;
+    Rows.link(refund,choice.purchase);store.save(refund);dialog[0].dismiss();
+    toast("Linked to "+choice.purchase.merchant+", "+day(choice.purchase.date));draw();
+   });
+   TextView none=text("No purchase matches.",14,MUTED,false);none.setVisibility(View.GONE);add(l,none);
+   search.addTextChangedListener(new android.text.TextWatcher(){
+    @Override public void beforeTextChanged(CharSequence c,int a,int b,int d){}
+    @Override public void onTextChanged(CharSequence c,int a,int b,int d){}
+    @Override public void afterTextChanged(android.text.Editable typed){
+     String want=typed.toString().trim().toLowerCase(Locale.ROOT),digits=want.replaceAll("[₹,\\s]","");
+     shown.clear();
+     for(Rows.Choice c:all)if(want.isEmpty()||c.purchase.merchant.toLowerCase(Locale.ROOT).contains(want)||day(c.purchase.date).toLowerCase(Locale.ROOT).contains(want)||c.purchase.date.contains(want)||(!digits.isEmpty()&&BigDecimalValue(c.purchase.amount).startsWith(digits)))shown.add(c);
+     none.setVisibility(shown.isEmpty()?View.VISIBLE:View.GONE);adapter.notifyDataSetChanged();
+    }
+   });
+   // The list gives way first, so the search box and buttons stay on screen above the keyboard.
+   l.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+  }
+  AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(refund.linked.isEmpty()?"Link to a purchase":"Change linked purchase").setView(l).setNegativeButton("Close",null);
+  // A credit keeps its own editor for everything but linking.
+  if(!refund.credit)builder.setNeutralButton("More",(d,w)->{
+   boolean linked=!refund.linked.isEmpty();
+   String[] actions=linked?new String[]{"Unlink refund","Not a refund · money paid to the card","Delete this alert"}:new String[]{"Not a refund · money paid to the card","Delete this alert"};
+   new AlertDialog.Builder(this).setItems(actions,(a,i)->{
+    int action=linked?i:i+1;
+    if(action==0){refund.linked="";refund.confirmed=false;}else if(action==1)Rows.unrefund(refund);else refund.active=false;
+    store.save(refund);draw();
+   }).show();
+  });
+  dialog[0]=builder.create();
+  dialog[0].getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+  dialog[0].show();
+ }
+ View purchaseChoice(Rows.Choice choice,Engine.Tx refund){
+  Engine.Tx x=choice.purchase;boolean current=refund.linked.equals(""+x.id);
+  LinearLayout row=column();row.setPadding(dp(4),dp(12),dp(4),dp(12));
+  LinearLayout top=new LinearLayout(this);top.addView(text(x.merchant,15,choice.fits?INK:MUTED,true),new LinearLayout.LayoutParams(0,-2,1));top.addView(text(cash(x.amount),15,choice.fits?INK:MUTED,true));add(row,top);
+  StringBuilder detail=new StringBuilder(day(x.date)).append(" · ").append(label(x.category));
+  if(choice.left<x.amount)detail.append(" · ").append(cash(choice.left)).append(" not refunded");
+  if(!choice.fits)detail.append(" · less than this refund");
+  add(row,text(detail.toString(),12,MUTED,false));
+  String hint=current?"Linked now":choice.sameAmount&&choice.sameMerchant?"Same amount and merchant":choice.sameAmount?"Same amount":choice.sameMerchant?"Same merchant":"";
+  if(!hint.isEmpty())add(row,text(hint,12,SUCCESS,true));
+  return row;
+ }
+ String day(String date){return LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMM yyyy",Locale.ENGLISH));}
+ String refundStatus(Engine.Tx x){
+  if(x.linked.isEmpty())return "Refund · tap to link to its purchase";
+  for(Engine.Tx q:drawRows)if(x.linked.equals(""+q.id))return "Refund of "+q.merchant+", "+day(q.date);
+  return "Refund linked to purchase #"+x.linked;
  }
  // The pasted alert is read for this card's bank and suffix, through the same gate
  // the automatic router uses.
